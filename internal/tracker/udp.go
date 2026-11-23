@@ -18,7 +18,7 @@ import (
 	"seedmirage/internal/torrent"
 )
 
-// Constantes du protocole BEP 15 (tous les entiers sont big-endian).
+// BEP 15 protocol constants (all integers are big-endian).
 const (
 	udpProtocolID uint64 = 0x41727101980
 
@@ -35,36 +35,36 @@ const (
 	announceReqLen  = 98
 	announceRespMin = 20
 	scrapeEntryLen  = 12
-	// MaxScrapeHashes : nombre maximal de hashes par paquet de scrape (BEP 15).
+	// MaxScrapeHashes: maximum number of hashes per scrape packet (BEP 15).
 	MaxScrapeHashes = 74
 
 	optionURLData byte = 2 // BEP 41
 
-	// ConnectionIDTTL : durée de validité d'un connection id (BEP 15).
+	// ConnectionIDTTL: validity duration of a connection id (BEP 15).
 	ConnectionIDTTL = 60 * time.Second
-	// DefaultUDPBaseTimeout : délai de la première attente (15 × 2^n s).
+	// DefaultUDPBaseTimeout: delay of the first wait (15 × 2^n s).
 	DefaultUDPBaseTimeout = 15 * time.Second
-	// DefaultUDPMaxRetries : retransmissions après l'envoi initial (BEP 15 : 8).
+	// DefaultUDPMaxRetries: retransmissions after the initial send (BEP 15: 8).
 	DefaultUDPMaxRetries = 2
 
 	maxUDPPacket = 65535
 )
 
-// ErrTimeout : aucune réponse valide du tracker après toutes les retransmissions
-// (erreur réessayable, par opposition à *FailureError).
-var ErrTimeout = errors.New("tracker: délai dépassé")
+// ErrTimeout is no valid response from the tracker after all retransmissions
+// (retryable error, as opposed to *FailureError).
+var ErrTimeout = errors.New("tracker: timeout")
 
-// UDPOptions règle un UDPClient. Les zéros donnent les valeurs par défaut.
+// UDPOptions configures a UDPClient. Zeros give the default values.
 type UDPOptions struct {
-	// Clock : horloge des retransmissions et du cache de connection id ; défaut clock.Real().
+	// Clock: clock for retransmissions and the connection id cache; default clock.Real().
 	Clock clock.Clock
-	// Rand : source des transaction id ; défaut une source seedée aléatoirement.
+	// Rand: source of transaction ids; default a randomly seeded source.
 	Rand *rand.Rand
-	// BaseTimeout : attente avant la première retransmission ; défaut 15 s.
+	// BaseTimeout: wait before the first retransmission; default 15 s.
 	BaseTimeout time.Duration
-	// MaxRetries : retransmissions après l'envoi initial (donc 1+MaxRetries envois) ; défaut 2.
+	// MaxRetries: retransmissions after the initial send (so 1+MaxRetries sends); default 2.
 	MaxRetries int
-	// Resolve remplace la résolution DNS (tests).
+	// Resolve replaces DNS resolution (tests).
 	Resolve func(ctx context.Context, host string) ([]net.IP, error)
 }
 
@@ -73,8 +73,8 @@ type connEntry struct {
 	expires time.Time
 }
 
-// UDPClient annonce et « scrape » un tracker UDP (BEP 15, extension BEP 41).
-// Une socket par appel, connection id mis en cache 60 s par tracker. Sûr en concurrence.
+// UDPClient announces to and "scrapes" a UDP tracker (BEP 15, BEP 41 extension).
+// One socket per call, connection id cached for 60 s per tracker. Safe for concurrent use.
 type UDPClient struct {
 	opts UDPOptions
 
@@ -87,7 +87,7 @@ type UDPClient struct {
 
 var _ Client = (*UDPClient)(nil)
 
-// NewUDP crée un client.
+// NewUDP creates a client.
 func NewUDP(opts UDPOptions) *UDPClient {
 	if opts.Clock == nil {
 		opts.Clock = clock.Real()
@@ -100,7 +100,7 @@ func NewUDP(opts UDPOptions) *UDPClient {
 	}
 	rng := opts.Rand
 	if rng == nil {
-		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())) // #nosec G404 -- transaction id, pas un secret
+		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())) // #nosec G404 -- transaction id, not a secret
 	}
 	return &UDPClient{opts: opts, rng: rng, conns: make(map[string]connEntry)}
 }
@@ -111,7 +111,7 @@ func (c *UDPClient) newTx() uint32 {
 	return c.rng.Uint32()
 }
 
-// Announce envoie l'annonce (connect si nécessaire, puis announce v4).
+// Announce sends the announce (connect if needed, then announce v4).
 func (c *UDPClient) Announce(ctx context.Context, u *url.URL, a emulation.Announce, p emulation.AnnounceParams) (*Response, error) {
 	resp, err := c.announce(ctx, u, a, p)
 	if err != nil {
@@ -120,7 +120,7 @@ func (c *UDPClient) Announce(ctx context.Context, u *url.URL, a emulation.Announ
 	return resp, nil
 }
 
-// Scrape interroge le tracker (par paquets de 74 hashes au plus).
+// Scrape queries the tracker (in packets of at most 74 hashes).
 func (c *UDPClient) Scrape(ctx context.Context, u *url.URL, hashes []torrent.InfoHash) (map[torrent.InfoHash]ScrapeStats, error) {
 	out, err := c.scrape(ctx, u, hashes)
 	if err != nil {
@@ -187,8 +187,8 @@ func (c *UDPClient) scrape(ctx context.Context, u *url.URL, hashes []torrent.Inf
 	return out, nil
 }
 
-// udpKey convertit la key de l'annonce : hexadécimal sur 8 caractères → uint32,
-// sinon FNV-32a de la chaîne.
+// udpKey converts the announce key: 8-character hexadecimal → uint32,
+// otherwise FNV-32a of the string.
 func udpKey(k string) uint32 {
 	if len(k) == 8 {
 		if b, err := hex.DecodeString(k); err == nil {
@@ -232,22 +232,22 @@ func buildAnnounce(connID uint64, tx uint32, a emulation.Announce, p emulation.A
 	binary.BigEndian.PutUint64(b[64:], uint64(max(p.Left, 0)))
 	binary.BigEndian.PutUint64(b[72:], uint64(max(p.Uploaded, 0)))
 	binary.BigEndian.PutUint32(b[80:], udpEvent(p.Event))
-	// b[84:88] : adresse IP, 0 = celle de l'expéditeur.
+	// b[84:88]: IP address, 0 = the sender's.
 	binary.BigEndian.PutUint32(b[88:], key)
-	numwant := uint32(0xFFFFFFFF) // -1 : défaut du tracker
-	if a.Numwant >= 0 {           // 0 compris : Transmission envoie num_want = 0 pour « stopped » (capturé)
-		numwant = uint32(min(a.Numwant, 1<<30)) // #nosec G115 -- borné
+	numwant := uint32(0xFFFFFFFF) // -1: tracker default
+	if a.Numwant >= 0 {           // 0 included: Transmission sends num_want = 0 for "stopped" (captured)
+		numwant = uint32(min(a.Numwant, 1<<30)) // #nosec G115 -- bounded
 	}
 	binary.BigEndian.PutUint32(b[92:], numwant)
-	binary.BigEndian.PutUint16(b[96:], uint16(max(min(p.Port, 65535), 0))) // #nosec G115 -- borné
+	binary.BigEndian.PutUint16(b[96:], uint16(max(min(p.Port, 65535), 0))) // #nosec G115 -- bounded
 	if !a.UDPURLData {
 		return b
 	}
 	return appendURLData(b, u)
 }
 
-// appendURLData ajoute l'option BEP 41 URLData (chemin + query de l'URL, découpée
-// en blocs de 255 octets) quand l'URL a un chemin autre que « / ».
+// appendURLData adds the BEP 41 URLData option (URL path + query, split
+// into 255-byte blocks) when the URL has a path other than "/".
 func appendURLData(b []byte, u *url.URL) []byte {
 	ru := u.RequestURI()
 	if ru == "" || ru == "/" {
@@ -273,7 +273,7 @@ func buildScrape(connID uint64, tx uint32, hashes []torrent.InfoHash) []byte {
 	return b
 }
 
-// decodeHeader lit action et transaction id ; ok=false si le paquet est trop court.
+// decodeHeader reads action and transaction id; ok=false if the packet is too short.
 func decodeHeader(pkt []byte) (action, tx uint32, ok bool) {
 	if len(pkt) < 8 {
 		return 0, 0, false
@@ -299,8 +299,8 @@ func decodeAnnounce(action uint32, pkt []byte) (*Response, bool) {
 	}, true
 }
 
-// decodeScrape attend au moins n entrées de 12 octets (seeders, completed,
-// leechers) ; l'excédent est ignoré, un paquet plus court est rejeté.
+// decodeScrape expects at least n entries of 12 bytes (seeders, completed,
+// leechers); the excess is ignored, a shorter packet is rejected.
 func decodeScrape(action uint32, pkt []byte, n int) ([]ScrapeStats, bool) {
 	if action != actionScrape || len(pkt) < 8+scrapeEntryLen*n {
 		return nil, false
@@ -328,10 +328,10 @@ func decodeError(pkt []byte) *FailureError {
 	return &FailureError{Reason: reason}
 }
 
-// udpSession : une socket connectée vers un tracker, pour la durée d'un appel.
+// udpSession: a socket connected to a tracker, for the duration of a call.
 type udpSession struct {
 	c    *UDPClient
-	addr string // clé du cache : host:port de l'URL
+	addr string // cache key: host:port of the URL
 	conn net.Conn
 	pkts chan []byte
 	done chan struct{}
@@ -342,11 +342,11 @@ func (c *UDPClient) open(ctx context.Context, u *url.URL) (*udpSession, error) {
 	host := u.Hostname()
 	port := u.Port()
 	if host == "" || port == "" {
-		return nil, fmt.Errorf("%w: hôte ou port manquant", ErrUnsupportedScheme)
+		return nil, fmt.Errorf("%w: host or port missing", ErrUnsupportedScheme)
 	}
 	ip, err := c.resolve(ctx, host)
 	if err != nil {
-		return nil, fmt.Errorf("résolution de %s: %w", host, err)
+		return nil, fmt.Errorf("resolving %s: %w", host, err)
 	}
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "udp", net.JoinHostPort(ip.String(), port))
@@ -365,7 +365,7 @@ func (c *UDPClient) open(ctx context.Context, u *url.URL) (*udpSession, error) {
 	return s, nil
 }
 
-// resolve renvoie une adresse IP du tracker, IPv4 de préférence.
+// resolve returns an IP address of the tracker, IPv4 preferred.
 func (c *UDPClient) resolve(ctx context.Context, host string) (net.IP, error) {
 	if ip := net.ParseIP(host); ip != nil {
 		return ip, nil
@@ -385,7 +385,7 @@ func (c *UDPClient) resolve(ctx context.Context, host string) (net.IP, error) {
 		return nil, err
 	}
 	if len(ips) == 0 {
-		return nil, errors.New("aucune adresse")
+		return nil, errors.New("no address")
 	}
 	for _, ip := range ips {
 		if ip.To4() != nil {
@@ -395,7 +395,7 @@ func (c *UDPClient) resolve(ctx context.Context, host string) (net.IP, error) {
 	return ips[0], nil
 }
 
-// readLoop lit la socket jusqu'à sa fermeture (close()) et transmet des copies.
+// readLoop reads the socket until it is closed (close()) and forwards copies.
 func (s *udpSession) readLoop() {
 	defer s.wg.Done()
 	buf := make([]byte, maxUDPPacket)
@@ -409,26 +409,26 @@ func (s *udpSession) readLoop() {
 		case s.pkts <- pkt:
 		case <-s.done:
 			return
-		default: // file pleine : paquet perdu, comme sur le réseau
+		default: // queue full: packet dropped, as on the network
 		}
 	}
 }
 
-// close ferme la socket (ce qui interrompt la lecture) et attend la goroutine.
+// close closes the socket (which interrupts the read) and waits for the goroutine.
 func (s *udpSession) close() {
 	close(s.done)
 	_ = s.conn.Close()
 	s.wg.Wait()
 }
 
-// forget oublie le connection id de ce tracker (après un échec).
+// forget drops this tracker's connection id (after a failure).
 func (s *udpSession) forget() {
 	s.c.mu.Lock()
 	delete(s.c.conns, s.addr)
 	s.c.mu.Unlock()
 }
 
-// connectionID renvoie le connection id en cache s'il a moins de 60 s, sinon en négocie un.
+// connectionID returns the cached connection id if it is under 60 s old, otherwise negotiates one.
 func (s *udpSession) connectionID(ctx context.Context) (uint64, error) {
 	now := s.c.opts.Clock.Now()
 	s.c.mu.Lock()
@@ -454,18 +454,18 @@ func (s *udpSession) connectionID(ctx context.Context) (uint64, error) {
 	return id, nil
 }
 
-// exchange envoie la requête construite avec un transaction id aléatoire et attend
-// une réponse valide (voir run).
+// exchange sends the request built with a random transaction id and waits for
+// a valid response (see run).
 func (s *udpSession) exchange(ctx context.Context, build func(tx uint32) []byte, decode func(action uint32, pkt []byte) bool) error {
 	tx := s.c.newTx()
 	req := build(tx)
 	return s.run(ctx, func(context.Context) ([]byte, uint32, error) { return req, tx, nil }, decode)
 }
 
-// exchangeAuth est exchange pour les requêtes qui portent un connection id
-// (announce, scrape) : avant chaque envoi et retransmission, un id expiré est
-// renégocié (connect) et le paquet reconstruit avec un nouveau transaction id,
-// car un id de plus de 60 s serait refusé par le tracker.
+// exchangeAuth is exchange for requests that carry a connection id
+// (announce, scrape): before each send and retransmission, an expired id is
+// renegotiated (connect) and the packet rebuilt with a new transaction id,
+// since an id older than 60 s would be refused by the tracker.
 func (s *udpSession) exchangeAuth(ctx context.Context, build func(connID uint64, tx uint32) []byte, decode func(action uint32, pkt []byte) bool) error {
 	var (
 		req  []byte
@@ -487,10 +487,10 @@ func (s *udpSession) exchangeAuth(ctx context.Context, build func(connID uint64,
 	}, decode)
 }
 
-// run envoie le paquet fourni par prepare puis attend une réponse valide.
-// Réponses trop courtes, d'un autre transaction id ou mal formées : ignorées.
-// Action 3 : *FailureError. Sans réponse, retransmission après 15 × 2^n s
-// (n = 0..MaxRetries) puis ErrTimeout. decode renvoie true si la réponse est acceptée.
+// run sends the packet provided by prepare then waits for a valid response.
+// Responses that are too short, from another transaction id or malformed: ignored.
+// Action 3: *FailureError. Without a response, retransmission after 15 × 2^n s
+// (n = 0..MaxRetries) then ErrTimeout. decode returns true if the response is accepted.
 func (s *udpSession) run(ctx context.Context, prepare func(context.Context) ([]byte, uint32, error), decode func(action uint32, pkt []byte) bool) error {
 	clk := s.c.opts.Clock
 	for attempt := 0; attempt <= s.c.opts.MaxRetries; attempt++ {

@@ -26,7 +26,7 @@ import (
 	"seedmirage/internal/torrent"
 )
 
-// Bornes par défaut (connexion 10 s, réponse 15 s).
+// Default bounds (connection 10 s, response 15 s).
 const (
 	DefaultDialTimeout = 10 * time.Second
 	DefaultTimeout     = 15 * time.Second
@@ -35,41 +35,41 @@ const (
 	maxFailureReason   = 256
 )
 
-// HTTPOptions règle un HTTPClient. Les zéros donnent les valeurs par défaut.
+// HTTPOptions configures an HTTPClient. Zeros give the default values.
 type HTTPOptions struct {
-	DialTimeout time.Duration // défaut 10 s
-	Timeout     time.Duration // durée totale d'une annonce, redirections comprises ; défaut 15 s
-	// RootCAs remplace les autorités système (tests).
+	DialTimeout time.Duration // default 10 s
+	Timeout     time.Duration // total duration of an announce, redirects included; default 15 s
+	// RootCAs replaces the system authorities (tests).
 	RootCAs *x509.CertPool
-	// DialContext remplace net.Dialer (tests) ; sinon dial TCP avec DialTimeout.
+	// DialContext replaces net.Dialer (tests); otherwise TCP dial with DialTimeout.
 	DialContext func(ctx context.Context, network, addr string) (net.Conn, error)
-	// ScrapeHeaders : en-têtes envoyés pour un scrape (le scrape n'a pas de profil).
-	// Modifiables à chaud par SetScrapeProfile.
+	// ScrapeHeaders: headers sent for a scrape (a scrape has no profile).
+	// Modifiable on the fly by SetScrapeProfile.
 	ScrapeHeaders []emulation.Header
-	// ScrapeEncoding : encodage de l'info_hash d'un scrape ; nil = octets non
-	// réservés tels quels, hexadécimal majuscule. Modifiable par SetScrapeProfile.
+	// ScrapeEncoding: encoding of a scrape's info_hash; nil = unreserved bytes
+	// as-is, uppercase hexadecimal. Modifiable by SetScrapeProfile.
 	ScrapeEncoding *emulation.Encoding
 }
 
-// MaxHTTPScrapeHashes borne le nombre d'info_hash par requête de scrape HTTP
-// (URL de longueur raisonnable : 50 × 62 octets au pire). Le client ne découpe
-// pas : c'est à l'appelant de respecter cette borne.
+// MaxHTTPScrapeHashes bounds the number of info_hashes per HTTP scrape request
+// (reasonable URL length: 50 × 62 bytes at worst). The client does not split
+// requests: it is up to the caller to respect this bound.
 const MaxHTTPScrapeHashes = 50
 
-// HTTPClient annonce à un tracker HTTP(S). La requête est écrite à la main :
-// ligne de requête, Host, puis les en-têtes du profil dans l'ordre, rien d'autre.
-// Une connexion par requête (pas de keep-alive). Sûr en concurrence.
+// HTTPClient announces to an HTTP(S) tracker. The request is written by hand:
+// request line, Host, then the profile's headers in order, nothing else.
+// One connection per request (no keep-alive). Safe for concurrent use.
 type HTTPClient struct {
 	opts HTTPOptions
 
-	mu            sync.RWMutex // protège scrapeHeaders et scrapeEnc
+	mu            sync.RWMutex // protects scrapeHeaders and scrapeEnc
 	scrapeHeaders []emulation.Header
 	scrapeEnc     *emulation.Encoding
 }
 
 var _ Client = (*HTTPClient)(nil)
 
-// NewHTTP crée un client.
+// NewHTTP creates a client.
 func NewHTTP(opts HTTPOptions) *HTTPClient {
 	if opts.DialTimeout <= 0 {
 		opts.DialTimeout = DefaultDialTimeout
@@ -82,8 +82,8 @@ func NewHTTP(opts HTTPOptions) *HTTPClient {
 	return c
 }
 
-// SetScrapeProfile remplace les en-têtes et l'encodage de l'info_hash des
-// scrapes suivants (changement de profil à chaud). enc nil : encodage par défaut.
+// SetScrapeProfile replaces the headers and the info_hash encoding of
+// subsequent scrapes (profile change on the fly). enc nil: default encoding.
 func (c *HTTPClient) SetScrapeProfile(headers []emulation.Header, enc *emulation.Encoding) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -95,9 +95,9 @@ func (c *HTTPClient) SetScrapeProfile(headers []emulation.Header, enc *emulation
 	}
 }
 
-// Announce envoie l'annonce. Un « failure reason » donne un *FailureError.
+// Announce sends the announce. A "failure reason" yields a *FailureError.
 func (c *HTTPClient) Announce(ctx context.Context, u *url.URL, a emulation.Announce, p emulation.AnnounceParams) (*Response, error) {
-	_ = p // l'état d'annonce est déjà dans a (query) ; conservé pour l'interface commune
+	_ = p // the announce state is already in a (query); kept for the common interface
 	body, err := c.get(ctx, u, a.RawQuery, a.Headers)
 	if err != nil {
 		return nil, fmt.Errorf("announce %s: %w", RedactURL(u), err)
@@ -109,7 +109,7 @@ func (c *HTTPClient) Announce(ctx context.Context, u *url.URL, a emulation.Annou
 	return r, nil
 }
 
-// Scrape interroge l'URL de scrape déduite de l'URL d'annonce (/announce -> /scrape).
+// Scrape queries the scrape URL derived from the announce URL (/announce -> /scrape).
 func (c *HTTPClient) Scrape(ctx context.Context, u *url.URL, hashes []torrent.InfoHash) (map[torrent.InfoHash]ScrapeStats, error) {
 	su, err := scrapeURL(u)
 	if err != nil {
@@ -152,7 +152,7 @@ func isUnreserved(b byte) bool {
 		b == '-' || b == '_' || b == '.' || b == '~'
 }
 
-// scrapeURL remplace le dernier segment « announce… » par « scrape… » (convention BEP 48).
+// scrapeURL replaces the last "announce…" segment with "scrape…" (BEP 48 convention).
 func scrapeURL(u *url.URL) (*url.URL, error) {
 	p := u.EscapedPath()
 	i := strings.LastIndexByte(p, '/')
@@ -171,8 +171,8 @@ func scrapeURL(u *url.URL) (*url.URL, error) {
 	return &su, nil
 }
 
-// target construit la cible de requête : chemin, puis la query de l'URL
-// d'annonce (passkey) jointe à extra par « & » ; « ? » sinon. Jamais réencodée.
+// target builds the request target: path, then the query of the
+// announce URL (passkey) joined to extra by "&"; "?" otherwise. Never re-encoded.
 func target(u *url.URL, extra string) string {
 	p := u.EscapedPath()
 	if p == "" {
@@ -191,7 +191,7 @@ func target(u *url.URL, extra string) string {
 	return p + "?" + q
 }
 
-// hostHeader : hôte, avec le port seulement s'il n'est pas celui par défaut du schéma.
+// hostHeader: host, with the port only if it is not the scheme's default.
 func hostHeader(u *url.URL) string {
 	host := u.Hostname()
 	if strings.Contains(host, ":") {
@@ -219,9 +219,9 @@ func hostPort(u *url.URL) string {
 	return net.JoinHostPort(u.Hostname(), port)
 }
 
-// writeRequest produit la requête exacte : request line, puis les en-têtes du
-// profil. Host (hôte de l'URL) est écrit en premier, sauf si le profil porte une
-// entrée Host {host} qui en fixe la position.
+// writeRequest produces the exact request: request line, then the
+// profile's headers. Host (URL host) is written first, unless the profile carries a
+// Host {host} entry that fixes its position.
 func writeRequest(u *url.URL, tgt string, headers []emulation.Header) ([]byte, error) {
 	var b bytes.Buffer
 	b.WriteString("GET " + tgt + " HTTP/1.1\r\n")
@@ -235,7 +235,7 @@ func writeRequest(u *url.URL, tgt string, headers []emulation.Header) ([]byte, e
 			continue
 		}
 		if strings.ContainsAny(h.Name+h.Value, "\r\n") || h.Name == "" {
-			return nil, fmt.Errorf("%w: en-tête invalide %q", ErrBadResponse, h.Name)
+			return nil, fmt.Errorf("%w: invalid header %q", ErrBadResponse, h.Name)
 		}
 		b.WriteString(h.Name + ": " + h.Value + "\r\n")
 	}
@@ -243,8 +243,8 @@ func writeRequest(u *url.URL, tgt string, headers []emulation.Header) ([]byte, e
 	return b.Bytes(), nil
 }
 
-// get exécute la requête (redirections comprises) et renvoie le corps décompressé.
-// Les erreurs retournées ne contiennent pas l'URL : l'appelant ajoute RedactURL.
+// get executes the request (redirects included) and returns the decompressed body.
+// The returned errors do not contain the URL: the caller adds RedactURL.
 func (c *HTTPClient) get(ctx context.Context, u *url.URL, extraQuery string, headers []emulation.Header) ([]byte, error) {
 	if u == nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
 		return nil, ErrUnsupportedScheme
@@ -262,14 +262,14 @@ func (c *HTTPClient) get(ctx context.Context, u *url.URL, extraQuery string, hea
 		switch resp.StatusCode {
 		case http.StatusMovedPermanently, http.StatusFound, http.StatusTemporaryRedirect:
 			if hop >= maxRedirects {
-				return nil, fmt.Errorf("%w: plus de %d redirections", ErrRedirect, maxRedirects)
+				return nil, fmt.Errorf("%w: more than %d redirects", ErrRedirect, maxRedirects)
 			}
 			loc, err := cur.Parse(resp.Header.Get("Location"))
 			if err != nil || resp.Header.Get("Location") == "" {
-				return nil, fmt.Errorf("%w: Location invalide", ErrRedirect)
+				return nil, fmt.Errorf("%w: invalid Location", ErrRedirect)
 			}
 			if loc.Scheme != cur.Scheme || !strings.EqualFold(hostPort(loc), hostPort(cur)) {
-				return nil, fmt.Errorf("%w: vers %s", ErrRedirect, RedactURL(&url.URL{Scheme: loc.Scheme, Host: loc.Host}))
+				return nil, fmt.Errorf("%w: to %s", ErrRedirect, RedactURL(&url.URL{Scheme: loc.Scheme, Host: loc.Host}))
 			}
 			cur = loc
 			tgt = target(loc, "")
@@ -279,7 +279,7 @@ func (c *HTTPClient) get(ctx context.Context, u *url.URL, extraQuery string, hea
 			return nil, fmt.Errorf("%w: code %d", ErrRedirect, resp.StatusCode)
 		}
 		if resp.StatusCode >= 400 {
-			// Un corps bencodé (failure reason) reste exploitable ; sinon erreur réseau.
+			// A bencoded body (failure reason) remains usable; otherwise network error.
 			if d, derr := bencode.Decode(body); derr == nil {
 				if _, ok := d.(bencode.Dict); ok {
 					return body, nil
@@ -320,7 +320,7 @@ func (c *HTTPClient) dial(ctx context.Context, u *url.URL) (net.Conn, error) {
 	return tc, nil
 }
 
-// roundTrip : une requête sur une connexion neuve ; renvoie la réponse (corps déjà lu et décompressé).
+// roundTrip: one request on a fresh connection; returns the response (body already read and decompressed).
 func (c *HTTPClient) roundTrip(ctx context.Context, u *url.URL, tgt string, headers []emulation.Header) (*http.Response, []byte, error) {
 	req, err := writeRequest(u, tgt, headers)
 	if err != nil {
@@ -347,10 +347,10 @@ func (c *HTTPClient) roundTrip(ctx context.Context, u *url.URL, tgt string, head
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {
-		return nil, nil, ctxErr(ctx, fmt.Errorf("lecture du corps: %w", err))
+		return nil, nil, ctxErr(ctx, fmt.Errorf("reading body: %w", err))
 	}
 	if len(raw) > maxBody {
-		return nil, nil, fmt.Errorf("%w: corps supérieur à %d octets", ErrBadResponse, maxBody)
+		return nil, nil, fmt.Errorf("%w: body larger than %d bytes", ErrBadResponse, maxBody)
 	}
 	body, err := decode(resp.Header.Get("Content-Encoding"), raw)
 	if err != nil {
@@ -359,20 +359,20 @@ func (c *HTTPClient) roundTrip(ctx context.Context, u *url.URL, tgt string, head
 	return resp, body, nil
 }
 
-// ctxErr privilégie l'erreur du contexte (timeout, annulation) sur l'erreur de socket qui en découle.
+// ctxErr prefers the context error (timeout, cancellation) over the resulting socket error.
 func ctxErr(ctx context.Context, err error) error {
 	if cerr := ctx.Err(); cerr != nil {
 		return fmt.Errorf("%w (%v)", cerr, err)
 	}
-	// L'échéance de la connexion (posée à celle du contexte) peut sonner juste
-	// avant que ctx.Err() ne soit renseigné : c'est bien un dépassement du contexte.
+	// The connection deadline (set to the context's) may fire just
+	// before ctx.Err() is set: it is indeed a context overrun.
 	if errors.Is(err, os.ErrDeadlineExceeded) {
 		return fmt.Errorf("%w (%v)", context.DeadlineExceeded, err)
 	}
 	return err
 }
 
-// decode applique Content-Encoding : identity, gzip, deflate (zlib, repli sur flux brut).
+// decode applies Content-Encoding: identity, gzip, deflate (zlib, fallback to raw stream).
 func decode(enc string, raw []byte) ([]byte, error) {
 	enc = strings.ToLower(strings.TrimSpace(enc))
 	var r io.Reader
@@ -393,14 +393,14 @@ func decode(enc string, raw []byte) ([]byte, error) {
 			r = zr
 		}
 	default:
-		return nil, fmt.Errorf("%w: Content-Encoding %q non supporté", ErrBadResponse, enc)
+		return nil, fmt.Errorf("%w: Content-Encoding %q not supported", ErrBadResponse, enc)
 	}
 	out, err := io.ReadAll(io.LimitReader(r, maxBody+1))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s: %w", ErrBadResponse, enc, err)
 	}
 	if len(out) > maxBody {
-		return nil, fmt.Errorf("%w: corps décompressé supérieur à %d octets", ErrBadResponse, maxBody)
+		return nil, fmt.Errorf("%w: decompressed body larger than %d bytes", ErrBadResponse, maxBody)
 	}
 	return out, nil
 }
@@ -412,7 +412,7 @@ func parseDict(body []byte) (bencode.Dict, error) {
 	}
 	d, ok := v.(bencode.Dict)
 	if !ok {
-		return bencode.Dict{}, fmt.Errorf("%w: la réponse n'est pas un dictionnaire", ErrBadResponse)
+		return bencode.Dict{}, fmt.Errorf("%w: the response is not a dictionary", ErrBadResponse)
 	}
 	if reason, ok := d.Bytes("failure reason"); ok {
 		r := string(reason)
@@ -458,7 +458,7 @@ func parseScrape(body []byte) (map[torrent.InfoHash]ScrapeStats, error) {
 	}
 	files, ok := d.Dict("files")
 	if !ok {
-		return nil, fmt.Errorf("%w: clé files absente", ErrBadResponse)
+		return nil, fmt.Errorf("%w: files key missing", ErrBadResponse)
 	}
 	var minReq time.Duration
 	if fl, ok := d.Dict("flags"); ok {

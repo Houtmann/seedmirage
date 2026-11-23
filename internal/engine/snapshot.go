@@ -10,47 +10,47 @@ import (
 	"seedmirage/internal/torrent"
 )
 
-// TorrentInfo décrit un torrent actif.
+// TorrentInfo describes an active torrent.
 type TorrentInfo struct {
 	InfoHash torrent.InfoHash
 	Name     string
 	Size     int64
 	Started  time.Time
-	// Uploaded : octets envoyés pendant la session ; Speed : octets/s courants.
+	// Uploaded: bytes sent during the session; Speed: current bytes/s.
 	Uploaded int64
-	// UploadedTotal : upload cumulé (toutes sessions, persisté) ; sert à l'UI
-	// et aux stats, jamais envoyé au tracker.
+	// UploadedTotal: cumulative upload (all sessions, persisted); used by the UI
+	// and the stats, never sent to the tracker.
 	UploadedTotal int64
-	// Downloaded : octets « téléchargés » pendant la session (téléchargement
-	// simulé) ; Left : octets restants (0 = complet).
+	// Downloaded: "downloaded" bytes during the session (simulated
+	// download); Left: bytes remaining (0 = complete).
 	Downloaded int64
 	Left       int64
-	// Downloading : téléchargement simulé en cours (Left > 0).
+	// Downloading: simulated download in progress (Left > 0).
 	Downloading bool
-	// LastError : dernière erreur d'annonce (renseigné par Torrents seulement).
+	// LastError: last announce error (filled by Torrents only).
 	LastError string
 	Speed     int64
-	// Announce : état de l'announcer (tracker, essaim brut, intervalle, échecs…).
+	// Announce: announcer state (tracker, raw swarm, interval, failures...).
 	Announce announce.State
 }
 
-// Snapshot est une photo de l'engine pour l'UI.
+// Snapshot is a picture of the engine for the UI.
 type Snapshot struct {
 	Running bool
 	Config  config.Config
-	// Torrents actifs, du plus ancien au plus récent démarrage.
+	// Torrents: active ones, from oldest to most recent start.
 	Torrents []TorrentInfo
-	// Speed : vitesse globale en octets/s ; Library : torrents connus de la bibliothèque.
+	// Speed: global speed in bytes/s; Library: torrents known to the library.
 	Speed   int64
 	Library int
-	// UploadedTotal : upload cumulé de tous les torrents, y compris ceux qui ne sont plus actifs.
+	// UploadedTotal: cumulative upload of all torrents, including those no longer active.
 	UploadedTotal int64
-	// PausedUntil : fin de la pause planifiée en cours (heure du planning) ;
-	// zéro = pas de pause.
+	// PausedUntil: end of the current scheduled pause (schedule time);
+	// zero = no pause.
 	PausedUntil time.Time
 }
 
-// Snapshot renvoie l'état courant ; ne bloque jamais sur une opération de cycle de vie en cours.
+// Snapshot returns the current state; never blocks on a lifecycle operation in progress.
 func (e *Engine) Snapshot() Snapshot {
 	e.mu.Lock()
 	snap := Snapshot{Running: e.running, Config: e.cfg}
@@ -71,7 +71,7 @@ func (e *Engine) Snapshot() Snapshot {
 		ds := e.disp.Stats(h)
 		up := ds.Uploaded
 		total := e.totalUploaded(s, up)
-		snap.UploadedTotal += total - e.st.Torrent(s.t.InfoHash.Hex()).UploadedTotal // part de session pas encore versée
+		snap.UploadedTotal += total - e.st.Torrent(s.t.InfoHash.Hex()).UploadedTotal // session share not yet credited
 		snap.Torrents = append(snap.Torrents, TorrentInfo{
 			InfoHash: s.t.InfoHash, Name: s.t.Name, Size: s.t.Size, Started: s.started,
 			Uploaded: up, UploadedTotal: total, Downloaded: ds.Downloaded, Left: ds.Left, Downloading: e.downloading(s), Speed: sp, Announce: s.ann.Snapshot(),
@@ -80,7 +80,7 @@ func (e *Engine) Snapshot() Snapshot {
 	return snap
 }
 
-// sortedSeedsLocked renvoie les torrents actifs par ordre de démarrage ; mu tenu.
+// sortedSeedsLocked returns the active torrents in start order; mu held.
 func (e *Engine) sortedSeedsLocked() []*seed {
 	out := make([]*seed, 0, len(e.seeds))
 	for _, s := range e.seeds {

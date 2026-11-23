@@ -1,8 +1,8 @@
-// Package releases interroge les API de versions publiques des clients
-// BitTorrent pour dire quelles familles ont une version stable plus récente
-// que les profils embarqués. C'est le seul code réseau de cette fonction :
-// internal/emulation reste pur. Aucun jeton, User-Agent générique, résultats
-// mis en cache une heure (horloge injectable).
+// Package releases queries the public release APIs of BitTorrent clients
+// to tell which families have a newer stable version than the embedded
+// profiles. This is the only network code of this feature:
+// internal/emulation stays pure. No token, generic User-Agent, results
+// cached for an hour (injectable clock).
 package releases
 
 import (
@@ -23,32 +23,32 @@ import (
 )
 
 const (
-	// DefaultBaseURL est l'API publique de GitHub.
+	// DefaultBaseURL is the public GitHub API.
 	DefaultBaseURL = "https://api.github.com"
-	// CacheTTL est la durée de validité d'une réponse.
+	// CacheTTL is the validity duration of a response.
 	CacheTTL = time.Hour
-	// UserAgent est volontairement générique.
+	// UserAgent is deliberately generic.
 	UserAgent = "seedmirage-release-check"
 
 	maxBody = 4 << 20
 )
 
-// Embedded est un profil embarqué : famille et version.
+// Embedded is an embedded profile: family and version.
 type Embedded struct {
 	Family  string
 	Version string
 }
 
-// Outdated dit qu'une famille a une version stable sans profil.
+// Outdated says that a family has a stable version without a profile.
 type Outdated struct {
 	Family string
-	// Latest est la dernière version stable publiée.
+	// Latest is the latest published stable version.
 	Latest string
-	// Embedded est la version la plus récente embarquée ("" : aucun profil).
+	// Embedded is the most recent embedded version ("": no profile).
 	Embedded string
-	// Source est l'URL interrogée.
+	// Source is the queried URL.
 	Source string
-	// ReleaseURL est la page publique des versions du client (lisible par un humain).
+	// ReleaseURL is the client's public releases page (human-readable).
 	ReleaseURL string
 }
 
@@ -56,18 +56,18 @@ type kind int
 
 const (
 	kindLatestRelease kind = iota // GET /repos/{repo}/releases/latest
-	kindTags                      // GET /repos/{repo}/tags : plus haute version stable
+	kindTags                      // GET /repos/{repo}/tags: highest stable version
 )
 
 type source struct {
 	family string
 	repo   string
 	kind   kind
-	// tag extrait la version (groupe 1) d'un nom de tag de version stable.
+	// tag extracts the version (group 1) from a stable version tag name.
 	tag *regexp.Regexp
 }
 
-// pageURL renvoie la page web des versions du dépôt (les tags pour les dépôts sans release).
+// pageURL returns the repository's releases web page (tags for repositories without releases).
 func (s source) pageURL() string {
 	if s.kind == kindTags {
 		return "https://github.com/" + s.repo + "/tags"
@@ -83,24 +83,24 @@ var sources = []source{
 	{"deluge", "deluge-torrent/deluge", kindTags, regexp.MustCompile(`^deluge-([0-9]+(?:\.[0-9]+)*)$`)},
 }
 
-// Config configure un Checker.
+// Config configures a Checker.
 type Config struct {
-	// BaseURL : racine de l'API (défaut DefaultBaseURL) ; un serveur factice dans les tests.
+	// BaseURL: API root (default DefaultBaseURL); a fake server in tests.
 	BaseURL string
-	// HTTPClient : défaut http.DefaultClient.
+	// HTTPClient: default http.DefaultClient.
 	HTTPClient *http.Client
-	// Clock : défaut clock.Real().
+	// Clock: default clock.Real().
 	Clock clock.Clock
 }
 
-// Checker interroge les API de versions et garde les réponses en cache.
+// Checker queries the release APIs and caches the responses.
 type Checker struct {
 	base   string
 	client *http.Client
 	clk    clock.Clock
 
 	mu    sync.Mutex
-	cache map[string]cached // par famille
+	cache map[string]cached // per family
 }
 
 type cached struct {
@@ -109,7 +109,7 @@ type cached struct {
 	fetched time.Time
 }
 
-// New crée un Checker.
+// New creates a Checker.
 func New(cfg Config) *Checker {
 	c := &Checker{base: strings.TrimRight(cfg.BaseURL, "/"), client: cfg.HTTPClient, clk: cfg.Clock, cache: map[string]cached{}}
 	if c.base == "" {
@@ -124,10 +124,10 @@ func New(cfg Config) *Checker {
 	return c
 }
 
-// Check renvoie les familles dont la dernière version stable est plus récente
-// que le profil embarqué le plus récent de la famille (ou n'a aucun profil).
-// Si une famille ne peut pas être interrogée, les autres sont quand même
-// rendues, et l'erreur (jointe) décrit les échecs.
+// Check returns the families whose latest stable version is newer
+// than the family's most recent embedded profile (or has no profile).
+// If a family cannot be queried, the others are still
+// returned, and the (joined) error describes the failures.
 func (c *Checker) Check(ctx context.Context, embedded []Embedded) ([]Outdated, error) {
 	best := map[string]string{}
 	for _, e := range embedded {
@@ -189,7 +189,7 @@ func (c *Checker) get(ctx context.Context, rawURL string) ([]byte, error) {
 	req.Header.Set("Accept", "application/vnd.github+json")
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("requête: %w", err)
+		return nil, fmt.Errorf("request: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
@@ -197,7 +197,7 @@ func (c *Checker) get(ctx context.Context, rawURL string) ([]byte, error) {
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	if err != nil {
-		return nil, fmt.Errorf("lecture: %w", err)
+		return nil, fmt.Errorf("reading: %w", err)
 	}
 	return body, nil
 }
@@ -209,7 +209,7 @@ func parse(s source, body []byte) (string, error) {
 			Name string `json:"name"`
 		}
 		if err := json.Unmarshal(body, &tags); err != nil {
-			return "", fmt.Errorf("réponse illisible: %w", err)
+			return "", fmt.Errorf("unreadable response: %w", err)
 		}
 		best := ""
 		for _, t := range tags {
@@ -218,7 +218,7 @@ func parse(s source, body []byte) (string, error) {
 			}
 		}
 		if best == "" {
-			return "", errors.New("aucun tag de version stable")
+			return "", errors.New("no stable version tag")
 		}
 		return best, nil
 	default:
@@ -228,14 +228,14 @@ func parse(s source, body []byte) (string, error) {
 			Prerelease bool   `json:"prerelease"`
 		}
 		if err := json.Unmarshal(body, &rel); err != nil {
-			return "", fmt.Errorf("réponse illisible: %w", err)
+			return "", fmt.Errorf("unreadable response: %w", err)
 		}
 		if rel.Draft || rel.Prerelease {
-			return "", errors.New("la dernière release n'est pas stable")
+			return "", errors.New("the latest release is not stable")
 		}
 		m := s.tag.FindStringSubmatch(rel.Tag)
 		if m == nil {
-			return "", fmt.Errorf("tag %q non reconnu", rel.Tag)
+			return "", fmt.Errorf("unrecognized tag %q", rel.Tag)
 		}
 		return m[1], nil
 	}

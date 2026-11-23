@@ -5,11 +5,11 @@
   "version": "2.2.0",
   "released": "2026-11-19",
   "source": "capture",
-  "notes": "Profil déduit par `seedmirage capture` de 24 requête(s) HTTP et 7 paquet(s) UDP ; released est la date de la capture, pas celle de la sortie du client. Déductions peu sûres : http, peerId.renewal, key.renewal, numwant.completed (voir report.md).",
+  "notes": "Profile deduced by `seedmirage capture` from 24 HTTP request(s) and 7 UDP packet(s); released is the capture date, not the client release date. Uncertain deductions: http, peerId.renewal, key.renewal, numwant.completed (see report.md).",
   "references": [
     {
       "url": "https://github.com/deluge-torrent/deluge/releases/tag/deluge-2.2.0",
-      "note": "version du client capturée ; la capture (raw.jsonl) fait foi, le code source reste à citer ligne par ligne"
+      "note": "captured client version; the capture (raw.jsonl) is authoritative, the source code remains to be cited line by line"
     }
   ],
   "peerId": {

@@ -14,7 +14,7 @@ func recv(t *testing.T, ch <-chan time.Time) time.Time {
 	case v := <-ch:
 		return v
 	default:
-		t.Fatal("aucune valeur disponible")
+		t.Fatal("no value available")
 		return time.Time{}
 	}
 }
@@ -23,7 +23,7 @@ func empty(t *testing.T, ch <-chan time.Time) {
 	t.Helper()
 	select {
 	case v := <-ch:
-		t.Fatalf("valeur inattendue %v", v)
+		t.Fatalf("unexpected value %v", v)
 	default:
 	}
 }
@@ -39,7 +39,7 @@ func TestFakeNowSinceAdvance(t *testing.T) {
 	}
 	f.Advance(-time.Hour)
 	if got := f.Since(t0); got != 90*time.Second {
-		t.Fatalf("Advance négatif modifie l'horloge : %v", got)
+		t.Fatalf("negative Advance changes the clock: %v", got)
 	}
 }
 
@@ -51,17 +51,17 @@ func TestFakeTimersFireInDeadlineOrder(t *testing.T) {
 
 	f.Advance(15 * time.Second)
 	if got := recv(t, b.C()); !got.Equal(t0.Add(10 * time.Second)) {
-		t.Fatalf("b a reçu %v", got)
+		t.Fatalf("b received %v", got)
 	}
 	empty(t, c.C())
 	empty(t, a.C())
 
 	f.Advance(20 * time.Second)
 	if got := recv(t, c.C()); !got.Equal(t0.Add(20 * time.Second)) {
-		t.Fatalf("c a reçu %v", got)
+		t.Fatalf("c received %v", got)
 	}
 	if got := recv(t, a.C()); !got.Equal(t0.Add(30 * time.Second)) {
-		t.Fatalf("a a reçu %v", got)
+		t.Fatalf("a received %v", got)
 	}
 	if f.Waiting() != 0 {
 		t.Fatalf("Waiting = %d", f.Waiting())
@@ -84,7 +84,7 @@ func TestFakeAfterAndImmediate(t *testing.T) {
 	f.Advance(5 * time.Second)
 	recv(t, ch)
 
-	// d <= 0 : déclenché tout de suite, jamais en attente.
+	// d <= 0: fires right away, never pending.
 	z := f.NewTimer(0)
 	recv(t, z.C())
 	if f.Waiting() != 0 {
@@ -96,31 +96,31 @@ func TestFakeTimerStopReset(t *testing.T) {
 	f := NewFake(t0)
 	tm := f.NewTimer(10 * time.Second)
 	if !tm.Stop() {
-		t.Fatal("Stop doit renvoyer true sur un timer actif")
+		t.Fatal("Stop must return true on an active timer")
 	}
 	if tm.Stop() {
-		t.Fatal("Stop doit renvoyer false sur un timer arrêté")
+		t.Fatal("Stop must return false on a stopped timer")
 	}
 	f.Advance(time.Minute)
 	empty(t, tm.C())
 
 	if tm.Reset(10 * time.Second) {
-		t.Fatal("Reset doit renvoyer false sur un timer arrêté")
+		t.Fatal("Reset must return false on a stopped timer")
 	}
 	f.Advance(9 * time.Second)
 	empty(t, tm.C())
-	// Reset d'un timer actif repousse l'échéance.
+	// Reset of an active timer pushes the deadline back.
 	if !tm.Reset(10 * time.Second) {
-		t.Fatal("Reset doit renvoyer true sur un timer actif")
+		t.Fatal("Reset must return true on an active timer")
 	}
 	f.Advance(9 * time.Second)
 	empty(t, tm.C())
 	f.Advance(time.Second)
 	recv(t, tm.C())
 
-	// Après expiration, Reset renvoie false et réarme.
+	// After expiry, Reset returns false and rearms.
 	if tm.Reset(time.Second) {
-		t.Fatal("Reset après expiration doit renvoyer false")
+		t.Fatal("Reset after expiry must return false")
 	}
 	f.Advance(time.Second)
 	recv(t, tm.C())
@@ -129,11 +129,11 @@ func TestFakeTimerStopReset(t *testing.T) {
 func TestFakeStopDrainsPendingValue(t *testing.T) {
 	f := NewFake(t0)
 	tm := f.NewTimer(time.Second)
-	f.Advance(time.Second) // valeur en attente dans C
+	f.Advance(time.Second) // value pending in C
 	if tm.Stop() {
-		t.Fatal("timer déjà expiré : Stop doit renvoyer false")
+		t.Fatal("timer already expired: Stop must return false")
 	}
-	empty(t, tm.C()) // pas de valeur périmée après Stop
+	empty(t, tm.C()) // no stale value after Stop
 }
 
 func TestFakeTicker(t *testing.T) {
@@ -149,24 +149,24 @@ func TestFakeTicker(t *testing.T) {
 		t.Fatalf("tick 2 = %v", got)
 	}
 
-	// Plusieurs périodes d'un coup : canal tamponné à 1, Advance ne bloque pas.
+	// Several periods at once: channel buffered to 1, Advance does not block.
 	f.Advance(55 * time.Second)
 	if got := recv(t, tk.C()); !got.Equal(t0.Add(30 * time.Second)) {
-		t.Fatalf("premier tick conservé = %v", got)
+		t.Fatalf("first tick kept = %v", got)
 	}
 	empty(t, tk.C())
 	if f.Waiting() != 1 {
-		t.Fatalf("un ticker reste actif, Waiting = %d", f.Waiting())
+		t.Fatalf("a ticker stays active, Waiting = %d", f.Waiting())
 	}
 
-	// Reset change la période.
+	// Reset changes the period.
 	tk.Reset(time.Second)
 	f.Advance(time.Second)
 	recv(t, tk.C())
 
 	tk.Stop()
 	if f.Waiting() != 0 {
-		t.Fatalf("Waiting après Stop = %d", f.Waiting())
+		t.Fatalf("Waiting after Stop = %d", f.Waiting())
 	}
 	f.Advance(time.Minute)
 	empty(t, tk.C())
@@ -177,7 +177,7 @@ func TestFakeTickerAndTimerInterleaved(t *testing.T) {
 	tk := f.NewTicker(10 * time.Second)
 	tm := f.NewTimer(15 * time.Second)
 	f.Advance(25 * time.Second)
-	// Le ticker a tiré à 10 s (conservé) puis à 20 s (perdu, canal plein) ; le timer à 15 s.
+	// The ticker fired at 10 s (kept) then at 20 s (lost, channel full); the timer at 15 s.
 	if got := recv(t, tk.C()); !got.Equal(t0.Add(10 * time.Second)) {
 		t.Fatalf("tick = %v", got)
 	}
@@ -204,13 +204,13 @@ func TestFakeBlockUntil(t *testing.T) {
 		defer close(done)
 		got = <-f.After(time.Minute)
 	}()
-	f.BlockUntil(1) // pas de course : le timer existe quand on avance
+	f.BlockUntil(1) // no race: the timer exists when we advance
 	f.Advance(time.Minute)
 	<-done
 	if !got.Equal(t0.Add(time.Minute)) {
 		t.Fatalf("got = %v", got)
 	}
-	// Déjà satisfait : ne bloque pas.
+	// Already satisfied: does not block.
 	f.BlockUntil(0)
 }
 
@@ -266,7 +266,7 @@ func TestRealClock(t *testing.T) {
 	tm := c.NewTimer(time.Millisecond)
 	<-tm.C()
 	if tm.Stop() {
-		t.Fatal("timer expiré")
+		t.Fatal("timer expired")
 	}
 	tk := c.NewTicker(time.Millisecond)
 	<-tk.C()
@@ -275,6 +275,6 @@ func TestRealClock(t *testing.T) {
 	tk.Stop()
 	<-c.After(time.Millisecond)
 	if c.Since(start) <= 0 {
-		t.Fatal("Since doit être positif")
+		t.Fatal("Since must be positive")
 	}
 }

@@ -14,37 +14,37 @@ import (
 	"seedmirage/internal/regexgen"
 )
 
-// Mismatch est une différence entre ce que le profil enverrait et ce que le
-// client réel a envoyé.
+// Mismatch is a difference between what the profile would send and what the
+// real client sent.
 type Mismatch struct {
-	// Field : request.proto, query.order, query.<param>, headers.order, headers.<nom>, headers.host.
+	// Field: request.proto, query.order, query.<param>, headers.order, headers.<name>, headers.host.
 	Field string
-	// Profile : ce que le profil produit (ou attend) ; Capture : ce qui a été reçu.
+	// Profile: what the profile produces (or expects); Capture: what was received.
 	Profile string
 	Capture string
 }
 
 func (m Mismatch) String() string {
-	return fmt.Sprintf("%s : profil %q, capture %q", m.Field, m.Profile, m.Capture)
+	return fmt.Sprintf("%s: profile %q, capture %q", m.Field, m.Profile, m.Capture)
 }
 
-// DiffOptions précise ce que la requête capturée ne dit pas d'elle-même.
+// DiffOptions specifies what the captured request does not say by itself.
 type DiffOptions struct {
-	// Private : le torrent porte le drapeau « private ».
+	// Private: the torrent carries the "private" flag.
 	Private bool
-	// PublicIP remplace l'adresse déduite des paramètres ip/ipv4/ipv6 de la capture.
+	// PublicIP replaces the address deduced from the ip/ipv4/ipv6 parameters of the capture.
 	PublicIP netip.Addr
-	// URLData (DiffUDP) : chemin + query de l'URL du tracker, envoyés en option BEP 41.
+	// URLData (DiffUDP): path + query of the tracker URL, sent as a BEP 41 option.
 	URLData string
 }
 
-// Diff compare une requête HTTP capturée à celle que produirait le profil pour
-// le même torrent, le même événement et les mêmes compteurs (invariant 5).
-// Les valeurs aléatoires sont neutralisées : peer_id et key doivent seulement
-// respecter le motif du profil (préfixe, alphabet, somme de contrôle) et être
-// encodés comme le profil encode ; tout le reste doit être identique à l'octet
-// près, ordre des paramètres et des en-têtes compris. Une liste vide signifie
-// « identique à l'aléa près ».
+// Diff compares a captured HTTP request to the one the profile would produce for
+// the same torrent, the same event and the same counters (invariant 5).
+// Random values are neutralized: peer_id and key only have to
+// respect the profile pattern (prefix, alphabet, checksum) and be
+// encoded the way the profile encodes; everything else must be identical to the
+// byte, parameter and header order included. An empty list means
+// "identical up to randomness".
 func Diff(p *emulation.Profile, rec Record, opts DiffOptions) ([]Mismatch, error) {
 	req, err := rec.HTTP()
 	if err != nil {
@@ -89,7 +89,7 @@ func Diff(p *emulation.Profile, rec Record, opts DiffOptions) ([]Mismatch, error
 		ap.TrackerID = string(b)
 	}
 	clk := clock.NewFake(time.Unix(1_700_000_000, 0))
-	em, err := emulation.New(p, clk, rand.New(rand.NewPCG(1, 2)), emulation.Options{}) //nolint:gosec // valeurs neutralisées
+	em, err := emulation.New(p, clk, rand.New(rand.NewPCG(1, 2)), emulation.Options{}) //nolint:gosec // neutralized values
 	if err != nil {
 		return nil, err
 	}
@@ -106,14 +106,14 @@ func Diff(p *emulation.Profile, rec Record, opts DiffOptions) ([]Mismatch, error
 	}
 	wantHost := slices.IndexFunc(p.Headers, func(h emulation.Header) bool { return strings.EqualFold(h.Name, "host") })
 	if wantHost < 0 {
-		wantHost = 0 // sans entrée Host dans le profil, le client HTTP l'écrit en premier
+		wantHost = 0 // without a Host entry in the profile, the HTTP client writes it first
 	}
 	gotHost := slices.IndexFunc(req.Headers, func(h HTTPHeader) bool { return strings.EqualFold(h.Name, "host") })
 	if gotHost != wantHost {
-		add("headers.host", fmt.Sprintf("Host en position %d", wantHost+1), fmt.Sprintf("Host en position %d", gotHost+1))
+		add("headers.host", fmt.Sprintf("Host at position %d", wantHost+1), fmt.Sprintf("Host at position %d", gotHost+1))
 	}
 
-	// Paramètres : ordre puis valeurs.
+	// Parameters: order then values.
 	var genNames, capNames []string
 	genRaw := map[string]string{}
 	for _, kv := range strings.Split(ann.RawQuery, "&") {
@@ -139,7 +139,7 @@ func Diff(p *emulation.Profile, rec Record, opts DiffOptions) ([]Mismatch, error
 		g, gok := genRaw[prm.Name]
 		c, cok := capRaw[prm.Name]
 		if !gok || !cok {
-			continue // absence déjà signalée par query.order
+			continue // absence already reported by query.order
 		}
 		enc := p.Encoding
 		if prm.Encoding != nil {
@@ -161,7 +161,7 @@ func Diff(p *emulation.Profile, rec Record, opts DiffOptions) ([]Mismatch, error
 		}
 	}
 
-	// En-têtes : ordre, noms (casse comprise), valeurs.
+	// Headers: order, names (case included), values.
 	var capHeaders []HTTPHeader
 	for _, hd := range req.Headers {
 		if !strings.EqualFold(hd.Name, "host") {
@@ -193,27 +193,27 @@ func Diff(p *emulation.Profile, rec Record, opts DiffOptions) ([]Mismatch, error
 	return out, nil
 }
 
-// checkPeerID vérifie qu'un peer_id capturé (brut) est de la forme du profil et
-// qu'il est encodé comme le profil l'encoderait. Renvoie la raison de l'écart.
+// checkPeerID checks that a captured peer_id (raw) has the shape of the profile and
+// that it is encoded the way the profile would encode it. Returns the reason for the difference.
 func checkPeerID(p *emulation.Profile, raw string, enc emulation.Encoding) string {
 	b, ok := PercentDecode(raw)
 	if !ok {
-		return fmt.Sprintf("peer_id de %d octets attendu", emulation.PeerIDLen)
+		return fmt.Sprintf("peer_id of %d bytes expected", emulation.PeerIDLen)
 	}
 	if m := checkPeerIDBytes(p, b); m != "" {
 		return m
 	}
 	if got := emulation.Encode(b, enc); got != raw {
-		return fmt.Sprintf("encodage attendu %q", got)
+		return fmt.Sprintf("expected encoding %q", got)
 	}
 	return ""
 }
 
-// checkPeerIDBytes vérifie la forme d'un peer_id (20 octets bruts) : préfixe,
-// somme de contrôle, suffixe.
+// checkPeerIDBytes checks the shape of a peer_id (20 raw bytes): prefix,
+// checksum, suffix.
 func checkPeerIDBytes(p *emulation.Profile, b []byte) string {
 	if len(b) != emulation.PeerIDLen {
-		return fmt.Sprintf("peer_id de %d octets attendu", emulation.PeerIDLen)
+		return fmt.Sprintf("peer_id of %d bytes expected", emulation.PeerIDLen)
 	}
 	prefix := []byte(p.PeerID.Prefix)
 	if p.PeerID.PrefixHex != "" {
@@ -224,31 +224,31 @@ func checkPeerIDBytes(p *emulation.Profile, b []byte) string {
 		}
 	}
 	if len(b) < len(prefix) || string(b[:len(prefix)]) != string(prefix) {
-		return fmt.Sprintf("préfixe %q attendu", prefix)
+		return fmt.Sprintf("expected prefix %q", prefix)
 	}
 	suffix := b[len(prefix):]
 	if p.PeerID.Checksum == emulation.ChecksumMod36 {
 		if !mod36Ok(suffix) {
-			return "somme de contrôle mod36 fausse"
+			return "wrong mod36 checksum"
 		}
 		suffix = suffix[:len(suffix)-1]
 	}
 	if !regexgen.Matches(p.PeerID.Suffix, suffix) {
-		return fmt.Sprintf("suffixe hors du motif %s", p.PeerID.Suffix)
+		return fmt.Sprintf("suffix outside the pattern %s", p.PeerID.Suffix)
 	}
 	return ""
 }
 
 func checkKey(p *emulation.Profile, raw string, enc emulation.Encoding) string {
 	if p.Key == nil {
-		return "le profil n'a pas de key"
+		return "the profile has no key"
 	}
 	b, _ := PercentDecode(raw)
 	if !regexgen.Matches(p.Key.Pattern, b) {
-		return fmt.Sprintf("key hors du motif %s", p.Key.Pattern)
+		return fmt.Sprintf("key outside the pattern %s", p.Key.Pattern)
 	}
 	if got := emulation.Encode(b, enc); got != raw {
-		return fmt.Sprintf("encodage attendu %q", got)
+		return fmt.Sprintf("expected encoding %q", got)
 	}
 	return ""
 }

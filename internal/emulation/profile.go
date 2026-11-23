@@ -1,10 +1,10 @@
-// Package emulation décrit un client BitTorrent (profil) et fabrique, à partir
-// d'un profil et d'un état d'annonce, la query et les en-têtes d'une annonce
-// HTTP, ainsi que le peer_id et la key (aussi utilisés par l'UDP).
+// Package emulation describes a BitTorrent client (profile) and builds, from
+// a profile and an announce state, the query and headers of an HTTP
+// announce, as well as the peer_id and the key (also used by UDP).
 //
-// Le paquet ne fait aucune I/O. Le format de profil est propre à seedmirage ;
-// chaque profil cite dans « references » le code source du client dont il
-// reproduit le comportement. Voir docs/profiles.md.
+// The package does no I/O. The profile format is specific to seedmirage;
+// each profile cites in "references" the client source code whose
+// behavior it reproduces. See docs/profiles.md.
 package emulation
 
 import (
@@ -22,46 +22,46 @@ import (
 	"seedmirage/internal/regexgen"
 )
 
-// SchemaVersion est la version du format de profil acceptée.
+// SchemaVersion is the accepted profile format version.
 const SchemaVersion = 1
 
-// PeerIDLen est la longueur d'un peer_id BitTorrent.
+// PeerIDLen is the length of a BitTorrent peer_id.
 const PeerIDLen = 20
 
-// Valeurs de Profile.Source.
+// Values of Profile.Source.
 const (
 	SourceManual  = "manual"
 	SourceCapture = "capture"
 )
 
-// Portées de renouvellement (champ « renewal » du peer_id et de la key).
+// Renewal scopes ("renewal" field of the peer_id and the key).
 const (
-	// ScopeProcess : une valeur par processus, partagée par tous les torrents.
+	// ScopeProcess: one value per process, shared by all torrents.
 	ScopeProcess = "process"
-	// ScopeTorrent : une valeur par torrent, conservée tant que le torrent
-	// est connu de l'émulateur (jusqu'à éviction pour inactivité).
+	// ScopeTorrent: one value per torrent, kept as long as the torrent
+	// is known to the emulator (until evicted for inactivity).
 	ScopeTorrent = "torrent"
-	// ScopeSession : une valeur par torrent, renouvelée à chaque annonce
-	// « started » (nouvelle session d'annonce).
+	// ScopeSession: one value per torrent, renewed at each "started"
+	// announce (new announce session).
 	ScopeSession = "session"
 )
 
-// Transformations de peer_id connues (champ « checksum »).
+// Known peer_id transformations ("checksum" field).
 const (
-	// ChecksumMod36 : le dernier octet complète la somme des indices (dans
-	// "0-9a-z") des octets aléatoires pour qu'elle soit nulle modulo 36.
+	// ChecksumMod36: the last byte completes the sum of the indices (in
+	// "0-9a-z") of the random bytes so that it is zero modulo 36.
 	ChecksumMod36 = "mod36"
 )
 
-// Conditions d'omission d'un paramètre de query (champ « omit »).
+// Conditions for omitting a query parameter ("omit" field).
 const (
-	OmitNoEvent       = "no-event"       // annonce régulière (aucun événement)
-	OmitNoIP          = "no-ip"          // PublicIP inconnue
-	OmitNoIPv4        = "no-ipv4"        // PublicIP absente ou non IPv4
-	OmitNoIPv6        = "no-ipv6"        // PublicIP absente ou non IPv6
-	OmitNoKey         = "no-key"         // le profil n'a pas de key
-	OmitNoTrackerID   = "no-tracker-id"  // aucun trackerid reçu du tracker
-	OmitPublicTorrent = "public-torrent" // torrent sans drapeau « private »
+	OmitNoEvent       = "no-event"       // regular announce (no event)
+	OmitNoIP          = "no-ip"          // PublicIP unknown
+	OmitNoIPv4        = "no-ipv4"        // PublicIP absent or not IPv4
+	OmitNoIPv6        = "no-ipv6"        // PublicIP absent or not IPv6
+	OmitNoKey         = "no-key"         // the profile has no key
+	OmitNoTrackerID   = "no-tracker-id"  // no trackerid received from the tracker
+	OmitPublicTorrent = "public-torrent" // torrent without the "private" flag
 )
 
 var knownOmit = map[string]bool{
@@ -69,8 +69,8 @@ var knownOmit = map[string]bool{
 	OmitNoKey: true, OmitNoTrackerID: true, OmitPublicTorrent: true,
 }
 
-// Variables de gabarit disponibles dans les valeurs de query et leur
-// condition d'omission obligatoire quand la valeur peut manquer.
+// Template variables available in query values and their
+// mandatory omission condition when the value may be missing.
 var variableOmit = map[string]string{
 	"info_hash":  "",
 	"peer_id":    "",
@@ -87,85 +87,85 @@ var variableOmit = map[string]string{
 	"tracker_id": OmitNoTrackerID,
 }
 
-// Reference désigne un fichier source du client consulté pour écrire le profil.
+// Reference designates a client source file consulted to write the profile.
 type Reference struct {
-	// URL est un lien permanent (tag ou commit dans l'URL, plage de lignes #Lx-Ly).
+	// URL is a permalink (tag or commit in the URL, line range #Lx-Ly).
 	URL string `json:"url"`
-	// Note dit ce que cette référence justifie.
+	// Note says what this reference justifies.
 	Note string `json:"note"`
 }
 
-// Renewal dit quand une valeur (peer_id ou key) est renouvelée.
+// Renewal says when a value (peer_id or key) is renewed.
 type Renewal struct {
 	Scope string `json:"scope"`
-	// TTLHours (peer_id seulement, portée « torrent ») : le peer_id d'un
-	// torrent est renouvelé à la première annonce qui suit son âge de TTLHours
-	// heures. 0 : pas d'expiration. Transmission 3.00 (peer_id_ttl_hours).
+	// TTLHours (peer_id only, "torrent" scope): a torrent's peer_id
+	// is renewed at the first announce after it reaches an age of TTLHours
+	// hours. 0: no expiry. Transmission 3.00 (peer_id_ttl_hours).
 	TTLHours int `json:"ttlHours,omitempty"`
-	// TTLPublicOnly : l'expiration ne s'applique pas aux torrents privés
-	// (leur peer_id n'est jamais renouvelé par l'âge). Exige TTLHours > 0.
+	// TTLPublicOnly: expiry does not apply to private torrents
+	// (their peer_id is never renewed by age). Requires TTLHours > 0.
 	TTLPublicOnly bool `json:"ttlPublicOnly,omitempty"`
 }
 
-// PeerIDSpec décrit la génération du peer_id : prefix + suffixe aléatoire
-// (+ octet de somme de contrôle optionnel) = 20 octets.
+// PeerIDSpec describes peer_id generation: prefix + random suffix
+// (+ optional checksum byte) = 20 bytes.
 type PeerIDSpec struct {
-	// Prefix : préfixe littéral. PrefixHex : même chose en hexadécimal, pour
-	// des octets non imprimables (exclusif avec Prefix).
+	// Prefix: literal prefix. PrefixHex: same thing in hexadecimal, for
+	// non-printable bytes (exclusive with Prefix).
 	Prefix    string `json:"prefix,omitempty"`
 	PrefixHex string `json:"prefixHex,omitempty"`
-	// Suffix : motif (regexgen) du suffixe aléatoire, sans l'éventuel octet de somme.
+	// Suffix: pattern (regexgen) of the random suffix, without the optional checksum byte.
 	Suffix string `json:"suffix"`
-	// Checksum : transformation nommée optionnelle (voir ChecksumMod36).
+	// Checksum: optional named transformation (see ChecksumMod36).
 	Checksum string  `json:"checksum,omitempty"`
 	Renewal  Renewal `json:"renewal"`
 }
 
-// KeySpec décrit la key d'annonce : un motif regexgen (ex. "[0-9A-F]{8}").
+// KeySpec describes the announce key: a regexgen pattern (e.g. "[0-9A-F]{8}").
 type KeySpec struct {
 	Pattern string  `json:"pattern"`
 	Renewal Renewal `json:"renewal"`
 }
 
-// Encoding décrit l'encodage en pourcentage appliqué aux variables.
+// Encoding describes the percent-encoding applied to variables.
 type Encoding struct {
-	// Keep : octets non encodés en plus de [0-9A-Za-z] (ASCII imprimable, sans '%').
+	// Keep: bytes not encoded in addition to [0-9A-Za-z] (printable ASCII, without '%').
 	Keep string `json:"keep"`
-	// Hex : casse des chiffres hexadécimaux, "upper" ou "lower".
+	// Hex: case of the hexadecimal digits, "upper" or "lower".
 	Hex string `json:"hex"`
 }
 
-// Param est un paramètre de la query. Value est un gabarit : texte littéral
-// et variables « {nom} » (encodées selon Encoding) ou « {nom:raw} » (insérées telles quelles).
+// Param is a query parameter. Value is a template: literal text
+// and variables "{name}" (encoded according to Encoding) or "{name:raw}" (inserted as is).
 type Param struct {
 	Name  string   `json:"name"`
 	Value string   `json:"value"`
 	Omit  []string `json:"omit,omitempty"`
-	// Encoding remplace l'encodage du profil pour les variables de ce
-	// paramètre (clients qui encodent leurs valeurs avec plusieurs fonctions).
+	// Encoding overrides the profile encoding for the variables of this
+	// parameter (clients that encode their values with several functions).
 	Encoding *Encoding `json:"encoding,omitempty"`
 }
 
-// HostPlaceholder est la valeur de l'entrée « Host » de headers : elle fixe la
-// position de Host parmi les en-têtes (le client HTTP écrit l'hôte de l'URL
-// d'annonce). Sans entrée Host, il est écrit en premier.
+// HostPlaceholder is the value of the "Host" entry of headers: it fixes the
+// position of Host among the headers (the HTTP client writes the host of the announce
+// URL). Without a Host entry, it is written first.
 const HostPlaceholder = "{host}"
 
-// Header est un en-tête HTTP à valeur fixe. « Host » est ajouté par le client HTTP :
-// il est en premier, sauf entrée {name: "Host", value: "{host}"} dans la liste.
+// Header is an HTTP header with a fixed value. "Host" is added by the HTTP client:
+// it comes first, unless an entry {name: "Host", value: "{host}"} is in the list.
 type Header struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
 }
 
-// UDPSpec décrit les particularités de l'annonce UDP (BEP 15) du client.
+// UDPSpec describes the particularities of the client's UDP announce (BEP 15).
 type UDPSpec struct {
-	// URLData : le client joint à l'annonce l'option BEP 41 « URLData » (chemin et query de l'URL du
-	// tracker). Absent : vrai. libtorrent l'envoie ; Transmission non (confirmé par capture).
+	// URLData: the client attaches the BEP 41 "URLData" option (path and query of the tracker
+	// URL) to the announce. Absent: true. libtorrent sends it; Transmission does not (confirmed by capture).
 	URLData *bool `json:"urlData,omitempty"`
 }
 
-// SendsUDPURLData indique si l'annonce UDP porte l'option BEP 41 URLData.
+// SendsUDPURLData reports whether the UDP announce carries the BEP 41 URLData option.
 func (p *Profile) SendsUDPURLData() bool {
 	return p.UDP == nil || p.UDP.URLData == nil || *p.UDP.URLData
 }
@@ -199,27 +199,27 @@ func (t *TimingSpec) validate() error {
 		return nil
 	}
 	if t.MinIntervalSeconds < 0 || t.MinIntervalSeconds > maxTimingMinInterval {
-		return fmt.Errorf("timing.minIntervalSeconds %d hors de [0, %d]", t.MinIntervalSeconds, maxTimingMinInterval)
+		return fmt.Errorf("timing.minIntervalSeconds %d outside [0, %d]", t.MinIntervalSeconds, maxTimingMinInterval)
 	}
 	if t.DefaultIntervalSeconds < 0 || t.DefaultIntervalSeconds > maxTimingDefault {
-		return fmt.Errorf("timing.defaultIntervalSeconds %d hors de [0, %d]", t.DefaultIntervalSeconds, maxTimingDefault)
+		return fmt.Errorf("timing.defaultIntervalSeconds %d outside [0, %d]", t.DefaultIntervalSeconds, maxTimingDefault)
 	}
 	if t.DefaultIntervalSeconds > 0 && t.DefaultIntervalSeconds < t.MinIntervalSeconds {
 		return errors.New("timing.defaultIntervalSeconds < minIntervalSeconds")
 	}
 	if t.JitterSeconds != nil && (*t.JitterSeconds < 0 || *t.JitterSeconds > maxTimingJitter) {
-		return fmt.Errorf("timing.jitterSeconds %d hors de [0, %d]", *t.JitterSeconds, maxTimingJitter)
+		return fmt.Errorf("timing.jitterSeconds %d outside [0, %d]", *t.JitterSeconds, maxTimingJitter)
 	}
 	return nil
 }
 
-// Profile est un profil de client BitTorrent (format « schema » 1).
+// Profile is a BitTorrent client profile ("schema" 1 format).
 type Profile struct {
 	Schema     int         `json:"schema"`
-	Name       string      `json:"name"` // <famille>-<version>
+	Name       string      `json:"name"` // <family>-<version>
 	Family     string      `json:"family"`
 	Version    string      `json:"version"`
-	Released   string      `json:"released"` // AAAA-MM-JJ
+	Released   string      `json:"released"` // YYYY-MM-DD
 	Source     string      `json:"source"`   // manual | capture
 	Notes      string      `json:"notes,omitempty"`
 	References []Reference `json:"references"`
@@ -233,30 +233,30 @@ type Profile struct {
 	Timing   *TimingSpec    `json:"timing,omitempty"`
 	Numwant  map[string]int `json:"numwant"` // none, started, completed, stopped
 
-	c *compiled // rempli par Validate
+	c *compiled // filled by Validate
 }
 
 type compiled struct {
 	prefix []byte
 	suffix *regexgen.Generator
 	key    *regexgen.Generator
-	values []template // un par paramètre de Query
+	values []template // one per Query parameter
 }
 
-// numwantKeys sont les clés obligatoires de Profile.Numwant.
+// numwantKeys are the mandatory keys of Profile.Numwant.
 var numwantKeys = []string{"none", "started", "completed", "stopped"}
 
-// Parse décode et valide un profil JSON. Les champs inconnus sont refusés :
-// un profil est un contrat.
+// Parse decodes and validates a JSON profile. Unknown fields are rejected:
+// a profile is a contract.
 func Parse(data []byte) (*Profile, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	var p Profile
 	if err := dec.Decode(&p); err != nil {
-		return nil, fmt.Errorf("profil: %w", err)
+		return nil, fmt.Errorf("profile: %w", err)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, errors.New("profil: données après l'objet JSON")
+		return nil, errors.New("profile: data after the JSON object")
 	}
 	if err := p.Validate(); err != nil {
 		return nil, err
@@ -271,35 +271,35 @@ var (
 	headerName = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 )
 
-// Validate vérifie la cohérence du profil et prépare ses générateurs.
+// Validate checks the profile's consistency and prepares its generators.
 func (p *Profile) Validate() error {
 	if p == nil {
-		return errors.New("profil: nil")
+		return errors.New("profile: nil")
 	}
 	fail := func(format string, a ...any) error {
-		return fmt.Errorf("profil %q: %s", p.Name, fmt.Sprintf(format, a...))
+		return fmt.Errorf("profile %q: %s", p.Name, fmt.Sprintf(format, a...))
 	}
 	if p.Schema != SchemaVersion {
-		return fail("schema %d non supporté (attendu %d)", p.Schema, SchemaVersion)
+		return fail("schema %d not supported (expected %d)", p.Schema, SchemaVersion)
 	}
 	if !nameRe.MatchString(p.Family) || !versionRe.MatchString(p.Version) {
-		return fail("family %q ou version %q invalide", p.Family, p.Version)
+		return fail("invalid family %q or version %q", p.Family, p.Version)
 	}
 	if p.Name != p.Family+"-"+p.Version {
-		return fail("name doit valoir <family>-<version> (%q)", p.Family+"-"+p.Version)
+		return fail("name must be <family>-<version> (%q)", p.Family+"-"+p.Version)
 	}
 	if _, err := time.Parse(time.DateOnly, p.Released); err != nil {
-		return fail("released %q : attendu AAAA-MM-JJ", p.Released)
+		return fail("released %q: expected YYYY-MM-DD", p.Released)
 	}
 	if p.Source != SourceManual && p.Source != SourceCapture {
-		return fail("source %q : attendu manual ou capture", p.Source)
+		return fail("source %q: expected manual or capture", p.Source)
 	}
 	if len(p.References) == 0 {
-		return fail("references vide : citer le code source du client")
+		return fail("references empty: cite the client source code")
 	}
 	for i, r := range p.References {
 		if !strings.HasPrefix(r.URL, "https://") || r.Note == "" {
-			return fail("references[%d] : url https et note obligatoires", i)
+			return fail("references[%d]: https url and note are required", i)
 		}
 	}
 
@@ -325,15 +325,15 @@ func (p *Profile) Validate() error {
 	for _, k := range numwantKeys {
 		v, ok := p.Numwant[k]
 		if !ok {
-			return fail("numwant.%s manquant", k)
+			return fail("numwant.%s missing", k)
 		}
 		if v < -1 {
-			// -1 : valeur par défaut du tracker (aucun paramètre numwant en HTTP, -1 en UDP).
+			// -1: tracker default value (no numwant parameter over HTTP, -1 over UDP).
 			return fail("numwant.%s < -1", k)
 		}
 	}
 	if len(p.Numwant) != len(numwantKeys) {
-		return fail("numwant : clés autorisées %v", numwantKeys)
+		return fail("numwant: allowed keys %v", numwantKeys)
 	}
 	p.c = c
 	return nil
@@ -346,45 +346,45 @@ func validScope(s string) bool {
 func (p *Profile) validatePeerID(c *compiled) error {
 	s := p.PeerID
 	if s.Prefix != "" && s.PrefixHex != "" {
-		return errors.New("peerId : prefix et prefixHex sont exclusifs")
+		return errors.New("peerId: prefix and prefixHex are mutually exclusive")
 	}
 	c.prefix = []byte(s.Prefix)
 	if s.PrefixHex != "" {
 		b, err := hex.DecodeString(s.PrefixHex)
 		if err != nil {
-			return fmt.Errorf("peerId.prefixHex : %w", err)
+			return fmt.Errorf("peerId.prefixHex: %w", err)
 		}
 		c.prefix = b
 	}
 	if !validScope(s.Renewal.Scope) {
-		return fmt.Errorf("peerId.renewal.scope %q inconnue", s.Renewal.Scope)
+		return fmt.Errorf("unknown peerId.renewal.scope %q", s.Renewal.Scope)
 	}
 	if s.Renewal.TTLHours < 0 {
 		return errors.New("peerId.renewal.ttlHours < 0")
 	}
 	if s.Renewal.TTLHours > 0 && s.Renewal.Scope != ScopeTorrent {
-		return errors.New("peerId.renewal.ttlHours exige la portée torrent")
+		return errors.New("peerId.renewal.ttlHours requires the torrent scope")
 	}
 	if s.Renewal.TTLPublicOnly && s.Renewal.TTLHours == 0 {
-		return errors.New("peerId.renewal.ttlPublicOnly exige ttlHours")
+		return errors.New("peerId.renewal.ttlPublicOnly requires ttlHours")
 	}
 	if s.Checksum != "" && s.Checksum != ChecksumMod36 {
-		return fmt.Errorf("peerId.checksum %q inconnu", s.Checksum)
+		return fmt.Errorf("unknown peerId.checksum %q", s.Checksum)
 	}
 	g, err := regexgen.Compile(s.Suffix)
 	if err != nil {
-		return fmt.Errorf("peerId.suffix : %w", err)
+		return fmt.Errorf("peerId.suffix: %w", err)
 	}
 	c.suffix = g
-	// La longueur doit être fixe : on la vérifie sur plusieurs tirages.
-	r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // vérification de forme, pas de secret
+	// The length must be fixed: checked over several draws.
+	r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // shape check, not a secret
 	for range 64 {
 		id, err := buildPeerID(c, s, r)
 		if err != nil {
-			return fmt.Errorf("peerId : %w", err)
+			return fmt.Errorf("peerId: %w", err)
 		}
 		if len(id) != PeerIDLen {
-			return fmt.Errorf("peerId : %d octets au lieu de %d", len(id), PeerIDLen)
+			return fmt.Errorf("peerId: %d bytes instead of %d", len(id), PeerIDLen)
 		}
 	}
 	return nil
@@ -395,19 +395,19 @@ func (p *Profile) validateKey(c *compiled) error {
 		return nil
 	}
 	if !validScope(p.Key.Renewal.Scope) {
-		return fmt.Errorf("key.renewal.scope %q inconnue", p.Key.Renewal.Scope)
+		return fmt.Errorf("unknown key.renewal.scope %q", p.Key.Renewal.Scope)
 	}
 	if p.Key.Renewal.TTLHours != 0 || p.Key.Renewal.TTLPublicOnly {
-		return errors.New("key.renewal : ttlHours et ttlPublicOnly ne s'appliquent qu'au peer_id")
+		return errors.New("key.renewal: ttlHours and ttlPublicOnly only apply to the peer_id")
 	}
 	g, err := regexgen.Compile(p.Key.Pattern)
 	if err != nil {
-		return fmt.Errorf("key.pattern : %w", err)
+		return fmt.Errorf("key.pattern: %w", err)
 	}
-	r := rand.New(rand.NewPCG(3, 4)) //nolint:gosec // vérification de forme, pas de secret
+	r := rand.New(rand.NewPCG(3, 4)) //nolint:gosec // shape check, not a secret
 	for range 16 {
 		if len(g.Generate(r)) == 0 {
-			return errors.New("key.pattern produit une chaîne vide")
+			return errors.New("key.pattern produces an empty string")
 		}
 	}
 	c.key = g
@@ -416,12 +416,12 @@ func (p *Profile) validateKey(c *compiled) error {
 
 func validateEncoding(enc Encoding) error {
 	if enc.Hex != "upper" && enc.Hex != "lower" {
-		return fmt.Errorf("encoding.hex %q : attendu upper ou lower", enc.Hex)
+		return fmt.Errorf("encoding.hex %q: expected upper or lower", enc.Hex)
 	}
 	for i := 0; i < len(enc.Keep); i++ {
 		b := enc.Keep[i]
 		if b <= 0x20 || b >= 0x7F || b == '%' || isAlnum(b) {
-			return fmt.Errorf("encoding.keep : octet 0x%02X interdit", b)
+			return fmt.Errorf("encoding.keep: byte 0x%02X forbidden", b)
 		}
 	}
 	return nil
@@ -429,33 +429,33 @@ func validateEncoding(enc Encoding) error {
 
 func (p *Profile) validateQuery(c *compiled) error {
 	if len(p.Query) == 0 {
-		return errors.New("query vide")
+		return errors.New("empty query")
 	}
 	seen := map[string]bool{}
 	hasInfoHash := false
 	for i, q := range p.Query {
 		if !paramNameR.MatchString(q.Name) {
-			return fmt.Errorf("query[%d] : nom %q invalide", i, q.Name)
+			return fmt.Errorf("query[%d]: invalid name %q", i, q.Name)
 		}
 		if seen[q.Name] {
-			return fmt.Errorf("query[%d] : paramètre %q en double", i, q.Name)
+			return fmt.Errorf("query[%d]: duplicate parameter %q", i, q.Name)
 		}
 		seen[q.Name] = true
 		omit := map[string]bool{}
 		for _, o := range q.Omit {
 			if !knownOmit[o] {
-				return fmt.Errorf("query[%d] (%s) : omission %q inconnue", i, q.Name, o)
+				return fmt.Errorf("query[%d] (%s): unknown omission %q", i, q.Name, o)
 			}
 			omit[o] = true
 		}
 		if q.Encoding != nil {
 			if err := validateEncoding(*q.Encoding); err != nil {
-				return fmt.Errorf("query[%d] (%s) : %w", i, q.Name, err)
+				return fmt.Errorf("query[%d] (%s): %w", i, q.Name, err)
 			}
 		}
 		t, err := parseTemplate(q.Value)
 		if err != nil {
-			return fmt.Errorf("query[%d] (%s) : %w", i, q.Name, err)
+			return fmt.Errorf("query[%d] (%s): %w", i, q.Name, err)
 		}
 		for _, part := range t {
 			if part.variable == "" {
@@ -463,16 +463,16 @@ func (p *Profile) validateQuery(c *compiled) error {
 			}
 			need, ok := variableOmit[part.variable]
 			if !ok {
-				return fmt.Errorf("query[%d] (%s) : variable {%s} inconnue", i, q.Name, part.variable)
+				return fmt.Errorf("query[%d] (%s): unknown variable {%s}", i, q.Name, part.variable)
 			}
 			if part.variable == "key" && p.Key == nil && !omit[OmitNoKey] {
-				return fmt.Errorf("query[%d] (%s) : {key} sans section key exige l'omission %q", i, q.Name, OmitNoKey)
+				return fmt.Errorf("query[%d] (%s): {key} without a key section requires the %q omission", i, q.Name, OmitNoKey)
 			}
 			if need != "" && part.variable != "key" && !omit[need] {
-				return fmt.Errorf("query[%d] (%s) : {%s} exige l'omission %q", i, q.Name, part.variable, need)
+				return fmt.Errorf("query[%d] (%s): {%s} requires the %q omission", i, q.Name, part.variable, need)
 			}
 			if part.variable == "info_hash" && part.raw {
-				return fmt.Errorf("query[%d] (%s) : {info_hash:raw} interdit", i, q.Name)
+				return fmt.Errorf("query[%d] (%s): {info_hash:raw} forbidden", i, q.Name)
 			}
 		}
 		if q.Name == "info_hash" {
@@ -481,7 +481,7 @@ func (p *Profile) validateQuery(c *compiled) error {
 		c.values = append(c.values, t)
 	}
 	if !hasInfoHash {
-		return errors.New("query : paramètre info_hash obligatoire")
+		return errors.New("query: info_hash parameter required")
 	}
 	return nil
 }
@@ -490,24 +490,24 @@ func (p *Profile) validateHeaders() error {
 	seen := map[string]bool{}
 	for i, h := range p.Headers {
 		if !headerName.MatchString(h.Name) {
-			return fmt.Errorf("headers[%d] : nom %q invalide", i, h.Name)
+			return fmt.Errorf("headers[%d]: invalid name %q", i, h.Name)
 		}
 		l := strings.ToLower(h.Name)
 		if l == "host" && h.Value != HostPlaceholder {
-			return fmt.Errorf("headers[%d] : Host est ajouté par le client HTTP (valeur %q pour en fixer la position)", i, HostPlaceholder)
+			return fmt.Errorf("headers[%d]: Host is added by the HTTP client (value %q to set its position)", i, HostPlaceholder)
 		}
 		if seen[l] {
-			return fmt.Errorf("headers[%d] : %q en double", i, h.Name)
+			return fmt.Errorf("headers[%d]: duplicate %q", i, h.Name)
 		}
 		seen[l] = true
 		if strings.ContainsAny(h.Value, "\r\n") {
-			return fmt.Errorf("headers[%d] : retour à la ligne interdit", i)
+			return fmt.Errorf("headers[%d]: line break forbidden", i)
 		}
 	}
 	return nil
 }
 
-// buildPeerID tire un peer_id selon la spécification.
+// buildPeerID draws a peer_id according to the specification.
 func buildPeerID(c *compiled, s PeerIDSpec, r *rand.Rand) ([]byte, error) {
 	id := append([]byte(nil), c.prefix...)
 	suffix := c.suffix.Generate(r)
@@ -524,14 +524,14 @@ func buildPeerID(c *compiled, s PeerIDSpec, r *rand.Rand) ([]byte, error) {
 
 const mod36Pool = "0123456789abcdefghijklmnopqrstuvwxyz"
 
-// mod36Checksum calcule l'octet qui complète à 0 (modulo 36) la somme des
-// indices des octets de random dans mod36Pool.
+// mod36Checksum computes the byte that completes to 0 (modulo 36) the sum of the
+// indices of the bytes of random in mod36Pool.
 func mod36Checksum(random []byte) (byte, error) {
 	total := 0
 	for _, b := range random {
 		i := strings.IndexByte(mod36Pool, b)
 		if i < 0 {
-			return 0, fmt.Errorf("checksum mod36 : octet 0x%02X hors de %q", b, mod36Pool)
+			return 0, fmt.Errorf("checksum mod36: byte 0x%02X outside %q", b, mod36Pool)
 		}
 		total += i
 	}

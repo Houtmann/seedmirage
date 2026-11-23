@@ -23,47 +23,47 @@ func TestCompareVersions(t *testing.T) {
 		{"3.00", "3.0.1", -1},
 		{"0.16.28", "0.9.99", 1},
 		{"2.2", "2.2.0", 0},
-		{"1.0.0", "1.0.0rc1", -1}, // numérique avant non numérique
+		{"1.0.0", "1.0.0rc1", -1}, // numeric before non-numeric
 		{"1.0.a", "1.0.b", -1},
 		{"2.0.0", "10.0.0", -1},
 	}
 	for _, c := range cases {
 		if got := CompareVersions(c.a, c.b); got != c.want {
-			t.Errorf("CompareVersions(%q, %q) = %d, attendu %d", c.a, c.b, got, c.want)
+			t.Errorf("CompareVersions(%q, %q) = %d, expected %d", c.a, c.b, got, c.want)
 		}
 		if got := CompareVersions(c.b, c.a); got != -c.want {
-			t.Errorf("CompareVersions(%q, %q) = %d, attendu %d", c.b, c.a, got, -c.want)
+			t.Errorf("CompareVersions(%q, %q) = %d, expected %d", c.b, c.a, got, -c.want)
 		}
 	}
 }
 
-// Les profils embarqués sont triés par famille puis par version sémantique.
+// Embedded profiles are sorted by family then by semantic version.
 func TestEmbeddedSortedByFamilyThenVersion(t *testing.T) {
 	names := EmbeddedNames()
 	var prevFamily, prevVersion string
 	for _, n := range names {
 		p := load(t, n)
 		if p.Family == prevFamily && CompareVersions(prevVersion, p.Version) >= 0 {
-			t.Errorf("%s : version %s après %s", n, p.Version, prevVersion)
+			t.Errorf("%s: version %s after %s", n, p.Version, prevVersion)
 		}
 		if prevFamily != "" && p.Family < prevFamily {
-			t.Errorf("%s : famille %s après %s", n, p.Family, prevFamily)
+			t.Errorf("%s: family %s after %s", n, p.Family, prevFamily)
 		}
 		prevFamily, prevVersion = p.Family, p.Version
 	}
-	// Une famille n'est jamais coupée en deux.
+	// A family is never split in two.
 	seen := map[string]bool{}
 	last := ""
 	for _, n := range names {
 		f := load(t, n).Family
 		if f != last && seen[f] {
-			t.Errorf("famille %s dispersée", f)
+			t.Errorf("family %s scattered", f)
 		}
 		seen[f], last = true, f
 	}
 	for _, f := range []string{"qbittorrent", "transmission", "deluge", "rtorrent"} {
 		if !seen[f] {
-			t.Errorf("famille %s absente des profils embarqués : %v", f, names)
+			t.Errorf("family %s missing from the embedded profiles: %v", f, names)
 		}
 	}
 }
@@ -77,8 +77,8 @@ func TestLatestEmbedded(t *testing.T) {
 	if err != nil || got != "transmission-4.1.4" {
 		t.Errorf("LatestEmbedded(transmission) = %q, %v", got, err)
 	}
-	if _, err := LatestEmbedded("inconnu"); err == nil {
-		t.Error("famille inconnue acceptée")
+	if _, err := LatestEmbedded("unknown"); err == nil {
+		t.Error("unknown family accepted")
 	}
 }
 
@@ -90,33 +90,33 @@ func TestEmbeddedProfilesAreDocumented(t *testing.T) {
 		}
 		for i, r := range p.References {
 			if !strings.Contains(r.URL, "/blob/") || !regexp.MustCompile(`#L\d+(-L\d+)?$`).MatchString(r.URL) {
-				t.Errorf("%s : references[%d] sans lien permanent à lignes : %s", n, i, r.URL)
+				t.Errorf("%s: references[%d] without a permalink with lines: %s", n, i, r.URL)
 			}
 		}
 		if len(p.References) < 5 {
-			t.Errorf("%s : seulement %d références", n, len(p.References))
+			t.Errorf("%s: only %d references", n, len(p.References))
 		}
 	}
 }
 
 func TestQBittorrent46MatchesLibtorrentLayout(t *testing.T) {
-	// Même query et mêmes en-têtes que 5.3.0 (libtorrent 1.2.20 = 2.0.15 pour
-	// l'annonce) : seuls le préfixe et le User-Agent diffèrent.
+	// Same query and headers as 5.3.0 (libtorrent 1.2.20 = 2.0.15 for
+	// the announce): only the prefix and the User-Agent differ.
 	old, cur := load(t, "qbittorrent-4.6.7"), load(t, "qbittorrent-5.3.0")
 	if len(old.Query) != len(cur.Query) {
-		t.Fatalf("%d paramètres contre %d", len(old.Query), len(cur.Query))
+		t.Fatalf("%d parameters versus %d", len(old.Query), len(cur.Query))
 	}
 	for i := range old.Query {
 		a, b := old.Query[i], cur.Query[i]
 		if a.Name != b.Name || a.Value != b.Value || !slices.Equal(a.Omit, b.Omit) {
-			t.Errorf("paramètre %d : %+v contre %+v", i, a, b)
+			t.Errorf("parameter %d: %+v versus %+v", i, a, b)
 		}
 	}
 	if old.Encoding != cur.Encoding || old.PeerID.Suffix != cur.PeerID.Suffix {
-		t.Error("encodage ou suffixe différents")
+		t.Error("different encoding or suffix")
 	}
 	if old.PeerID.Prefix != "-qB4670-" {
-		t.Errorf("préfixe %q", old.PeerID.Prefix)
+		t.Errorf("prefix %q", old.PeerID.Prefix)
 	}
 	if old.Headers[0].Value != "qBittorrent/4.6.7" {
 		t.Errorf("User-Agent %q", old.Headers[0].Value)
@@ -134,7 +134,7 @@ func TestDelugePeerIDAndUserAgent(t *testing.T) {
 		t.Errorf("peer_id %q", a.PeerID)
 	}
 	if a.Headers[0].Name != "User-Agent" || a.Headers[0].Value != "Deluge/2.2.0 libtorrent/2.0.15.0" {
-		t.Errorf("en-têtes %+v", a.Headers)
+		t.Errorf("headers %+v", a.Headers)
 	}
 }
 
@@ -152,7 +152,7 @@ func TestTransmission300(t *testing.T) {
 		return a
 	}
 
-	// key : par processus, hexadécimal minuscule.
+	// key: per process, lowercase hexadecimal.
 	a, b := call(ihA, EventStarted, false, netip.Addr{}), call(ihB, EventStarted, false, netip.Addr{})
 	if a.Key != b.Key || !keyRe.MatchString(a.Key) {
 		t.Errorf("key %q / %q", a.Key, b.Key)
@@ -161,8 +161,8 @@ func TestTransmission300(t *testing.T) {
 		t.Errorf("query : %s", a.RawQuery)
 	}
 
-	// ipv6 : hexadécimal majuscule (tr_http_escape) alors que l'info_hash est en minuscules ;
-	// ni ip ni ipv4 dans cette version, même avec une adresse IPv4.
+	// ipv6: uppercase hexadecimal (tr_http_escape) while the info_hash is lowercase;
+	// neither ip nor ipv4 in this version, even with an IPv4 address.
 	v6 := call(ihA, EventNone, false, netip.MustParseAddr("2001:db8::1"))
 	if !strings.HasSuffix(v6.RawQuery, "&ipv6=2001%3Adb8%3A%3A1") {
 		t.Errorf("ipv6 : %s", v6.RawQuery)
@@ -172,28 +172,28 @@ func TestTransmission300(t *testing.T) {
 	}
 	v4 := call(ihA, EventNone, false, netip.MustParseAddr("203.0.113.7"))
 	if strings.Contains(v4.RawQuery, "&ip=") || strings.Contains(v4.RawQuery, "ipv") {
-		t.Errorf("paramètre d'adresse inattendu : %s", v4.RawQuery)
+		t.Errorf("unexpected address parameter: %s", v4.RawQuery)
 	}
 
-	// peer_id d'un torrent public : renouvelé après 6 h ; privé : jamais.
+	// peer_id of a public torrent: renewed after 6 h; private: never.
 	pub1 := call(ihA, EventNone, false, netip.Addr{}).PeerID
 	priv1 := call(ihB, EventNone, true, netip.Addr{}).PeerID
 	clk.Advance(5*time.Hour + 59*time.Minute)
 	if !bytes.Equal(pub1, call(ihA, EventNone, false, netip.Addr{}).PeerID) {
-		t.Error("peer_id public renouvelé avant 6 h")
+		t.Error("public peer_id renewed before 6 h")
 	}
 	clk.Advance(time.Minute)
 	pub2 := call(ihA, EventNone, false, netip.Addr{}).PeerID
 	if bytes.Equal(pub1, pub2) {
-		t.Error("peer_id public non renouvelé après 6 h")
+		t.Error("public peer_id not renewed after 6 h")
 	}
 	clk.Advance(5*time.Hour + 59*time.Minute)
 	if !bytes.Equal(pub2, call(ihA, EventNone, false, netip.Addr{}).PeerID) {
-		t.Error("l'âge du peer_id doit repartir de son renouvellement")
+		t.Error("the peer_id age must restart from its renewal")
 	}
 	clk.Advance(time.Hour)
 	if !bytes.Equal(priv1, call(ihB, EventNone, true, netip.Addr{}).PeerID) {
-		t.Error("peer_id privé renouvelé par l'âge")
+		t.Error("private peer_id renewed by age")
 	}
 	if !bytes.HasPrefix(pub2, []byte("-TR3000-")) || len(pub2) != PeerIDLen {
 		t.Errorf("peer_id %q", pub2)
@@ -222,10 +222,10 @@ func TestRTorrent(t *testing.T) {
 				sawHigh = true
 			}
 		}
-		// Aucun paramètre ip/ipv4/ipv6/numwant ; le trackerid est encodé ; event en dernier.
+		// No ip/ipv4/ipv6/numwant parameter; the trackerid is encoded; event last.
 		for _, bad := range []string{"numwant", "ip=", "ipv4", "ipv6", "corrupt", "no_peer_id"} {
 			if strings.Contains(a.RawQuery, bad) {
-				t.Fatalf("%q ne doit pas apparaître : %s", bad, a.RawQuery)
+				t.Fatalf("%q must not appear: %s", bad, a.RawQuery)
 			}
 		}
 		if !keyRe.MatchString(a.RawQuery) || !strings.Contains(a.RawQuery, "&compact=1&key=") ||
@@ -237,15 +237,15 @@ func TestRTorrent(t *testing.T) {
 		}
 	}
 	if !sawHigh {
-		t.Error("le peer_id doit contenir des octets >= 0x80 sur 200 tirages")
+		t.Error("the peer_id must contain bytes >= 0x80 over 200 draws")
 	}
 }
 
-// --- capacités ajoutées au format : encodage par paramètre, TTL de peer_id, numwant -1
+// --- capabilities added to the format: per-parameter encoding, peer_id TTL, numwant -1
 
 func TestPerParamEncodingOverride(t *testing.T) {
 	p := variant(t, load(t, "qbittorrent-5.3.0"), func(p *Profile) {
-		// info_hash encodé en majuscules, le reste du profil reste en minuscules.
+		// info_hash encoded in uppercase, the rest of the profile stays lowercase.
 		p.Query[0].Encoding = &Encoding{Keep: "-", Hex: "upper"}
 	})
 	e, _ := newEmu(t, p, 1)
@@ -261,11 +261,11 @@ func TestPerParamEncodingOverride(t *testing.T) {
 	bad.Query[0].Encoding = &Encoding{Keep: "", Hex: "mixed"}
 	bad.c = nil
 	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "encoding.hex") {
-		t.Errorf("encodage invalide accepté : %v", err)
+		t.Errorf("invalid encoding accepted: %v", err)
 	}
 	bad.Query[0].Encoding = &Encoding{Keep: "%", Hex: "upper"}
 	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "keep") {
-		t.Errorf("keep invalide accepté : %v", err)
+		t.Errorf("invalid keep accepted: %v", err)
 	}
 }
 
@@ -284,16 +284,16 @@ func TestRenewalTTLValidation(t *testing.T) {
 			return
 		}
 		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s : erreur %v, attendu %q", name, err, want)
+			t.Errorf("%s: error %v, expected %q", name, err, want)
 		}
 	}
-	check("ttl négatif", func(p *Profile) { p.PeerID.Renewal.TTLHours = -1 }, "ttlHours")
-	check("ttl hors portée torrent", func(p *Profile) { p.PeerID.Renewal.Scope = ScopeSession }, "portée torrent")
-	check("publicOnly sans ttl", func(p *Profile) { p.PeerID.Renewal.TTLHours = 0 }, "ttlPublicOnly")
-	check("ttl sur la key", func(p *Profile) {
+	check("negative ttl", func(p *Profile) { p.PeerID.Renewal.TTLHours = -1 }, "ttlHours")
+	check("ttl outside torrent scope", func(p *Profile) { p.PeerID.Renewal.Scope = ScopeSession }, "torrent scope")
+	check("publicOnly without ttl", func(p *Profile) { p.PeerID.Renewal.TTLHours = 0 }, "ttlPublicOnly")
+	check("ttl on the key", func(p *Profile) {
 		p.Key.Renewal = Renewal{Scope: ScopeTorrent, TTLHours: 1}
 	}, "peer_id")
-	check("ttl sans publicOnly", func(p *Profile) { p.PeerID.Renewal.TTLPublicOnly = false }, "")
+	check("ttl without publicOnly", func(p *Profile) { p.PeerID.Renewal.TTLPublicOnly = false }, "")
 }
 
 func TestRenewalTTLAppliesToPrivateWhenNotPublicOnly(t *testing.T) {
@@ -310,12 +310,12 @@ func TestRenewalTTLAppliesToPrivateWhenNotPublicOnly(t *testing.T) {
 	first := id()
 	clk.Advance(6 * time.Hour)
 	if bytes.Equal(first, id()) {
-		t.Error("peer_id privé non renouvelé alors que ttlPublicOnly est faux")
+		t.Error("private peer_id not renewed although ttlPublicOnly is false")
 	}
 }
 
 func TestNumwantMinusOneAccepted(t *testing.T) {
-	// -1 est accepté (rTorrent) : le paramètre numwant, quand il existe, vaut -1.
+	// -1 is accepted (rTorrent): the numwant parameter, when it exists, is -1.
 	p := variant(t, load(t, "qbittorrent-5.3.0"), func(p *Profile) { p.Numwant["started"] = -1 })
 	e, _ := newEmu(t, p, 1)
 	a, err := e.BuildAnnounce(AnnounceParams{Port: 1, Event: EventStarted})

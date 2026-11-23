@@ -23,7 +23,7 @@ import (
 	"seedmirage/internal/trackertest"
 )
 
-// scrapeBody fabrique une réponse de scrape bencodée (clés triées).
+// scrapeBody builds a bencoded scrape response (sorted keys).
 func scrapeBody(by map[torrent.InfoHash][2]int, minReq int) trackertest.Response {
 	hashes := make([]torrent.InfoHash, 0, len(by))
 	for h := range by {
@@ -43,7 +43,7 @@ func scrapeBody(by map[torrent.InfoHash][2]int, minReq int) trackertest.Response
 	return trackertest.Response{Body: b.Bytes()}
 }
 
-// scrapeTracker répond aux scrapes (chemin /scrape) avec by, ou par une erreur si fail ; aux annonces : 10 seeders, 5 leechers.
+// scrapeTracker answers scrapes (path /scrape) with by, or with an error if fail; announces: 10 seeders, 5 leechers.
 func scrapeTracker(trk *trackertest.HTTPTracker, by map[torrent.InfoHash][2]int, minReq int, fail bool) {
 	trk.Respond(func(r trackertest.Request) trackertest.Response {
 		if strings.HasSuffix(r.Path, "/scrape") {
@@ -65,7 +65,7 @@ func scrapeRequests(trk *trackertest.HTTPTracker) (out []trackertest.Request) {
 	return out
 }
 
-// scrapedHashes décode les info_hash d'une requête de scrape.
+// scrapedHashes decodes the info_hash values of a scrape request.
 func scrapedHashes(t *testing.T, r trackertest.Request) []torrent.InfoHash {
 	t.Helper()
 	var out []torrent.InfoHash
@@ -76,14 +76,14 @@ func scrapedHashes(t *testing.T, r trackertest.Request) []torrent.InfoHash {
 		}
 		raw, err := url.QueryUnescape(v)
 		if err != nil || len(raw) != 20 {
-			t.Fatalf("info_hash illisible %q", v)
+			t.Fatalf("unreadable info_hash %q", v)
 		}
 		out = append(out, torrent.InfoHash([]byte(raw)))
 	}
 	return out
 }
 
-// scanLibrary charge torrents/ sans démarrer l'engine (les tours de scrape se déclenchent à la main).
+// scanLibrary loads torrents/ without starting the engine (scrape rounds are triggered by hand).
 func scanLibrary(t *testing.T, h *harness) {
 	t.Helper()
 	if _, err := h.eng.lib.Scan(); err != nil {
@@ -100,25 +100,25 @@ func TestSwarmSelectorOrdersByScoreUnknownLast(t *testing.T) {
 		return &torrent.Torrent{InfoHash: torrent.InfoHash{b}, Name: string('a' + b)}
 	}
 	a, b, c, d := mk(0), mk(1), mk(2), mk(3)
-	cache.Set(a.InfoHash, 10, 100) // poids ≈ 90
-	cache.Set(b.InfoHash, 10, 1)   // poids ≈ 0,09
-	cache.Set(c.InfoHash, 10, 0)   // connu, sans leecher
-	// d : inconnu
+	cache.Set(a.InfoHash, 10, 100) // weight ≈ 90
+	cache.Set(b.InfoHash, 10, 1)   // weight ≈ 0.09
+	cache.Set(c.InfoHash, 10, 0)   // known, without leechers
+	// d: unknown
 	for seed := range uint64(20) {
-		sel := SwarmSelector{Cache: cache, Rand: rand.New(rand.NewPCG(seed, 1))} //nolint:gosec // test déterministe
+		sel := SwarmSelector{Cache: cache, Rand: rand.New(rand.NewPCG(seed, 1))} //nolint:gosec // deterministic test
 		got := sel.Pick([]*torrent.Torrent{d, c, b, a}, 4)
 		want := []*torrent.Torrent{a, b, c, d}
 		if !slices.Equal(got, want) {
-			t.Fatalf("seed %d: ordre %v, want a b c d", seed, names(got))
+			t.Fatalf("seed %d: order %v, want a b c d", seed, names(got))
 		}
 		if got := sel.Pick([]*torrent.Torrent{d, c, b, a}, 1); len(got) != 1 || got[0] != a {
 			t.Fatalf("seed %d: Pick(1) = %v", seed, names(got))
 		}
 	}
-	// Résultat périmé (> 3 h) : l'essaim redevient inconnu.
+	// Stale result (> 3 h): the swarm becomes unknown again.
 	clk.Advance(swarmTTL + time.Second)
 	if _, ok := cache.Score(a.InfoHash); ok {
-		t.Error("résultat périmé encore utilisé")
+		t.Error("stale result still used")
 	}
 }
 
@@ -130,8 +130,8 @@ func names(ts []*torrent.Torrent) []byte {
 	return out
 }
 
-// Critère : candidats triés par score issus d'un vrai scrape (tracker factice) ;
-// la requête porte les en-têtes et l'encodage du profil.
+// Criterion: candidates sorted by score coming from a real scrape (fake tracker);
+// the request carries the headers and encoding of the profile.
 func TestScrapeRanksCandidatesAndFollowsProfile(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	h := newHarness(t, func(c *config.Config) { swarmCfg(c); c.MaxActiveTorrents = 1 })
@@ -145,10 +145,10 @@ func TestScrapeRanksCandidatesAndFollowsProfile(t *testing.T) {
 
 	reqs := scrapeRequests(trk)
 	if len(reqs) != 1 {
-		t.Fatalf("%d scrapes, want 1 (un lot pour les 3 torrents)", len(reqs))
+		t.Fatalf("%d scrapes, want 1 (one batch for the 3 torrents)", len(reqs))
 	}
 	if got := scrapedHashes(t, reqs[0]); len(got) != 3 {
-		t.Fatalf("%d info_hash dans le lot, want 3", len(got))
+		t.Fatalf("%d info_hash in the batch, want 3", len(got))
 	}
 	p, err := emulation.LoadEmbedded("qbittorrent-5.3.0")
 	if err != nil {
@@ -159,23 +159,23 @@ func TestScrapeRanksCandidatesAndFollowsProfile(t *testing.T) {
 		wantNames = append(wantNames, hd.Name)
 	}
 	if got := reqs[0].HeaderNames(); len(got) != len(wantNames)+1 || !slices.Equal(got[1:], wantNames) {
-		t.Errorf("en-têtes du scrape %v, want Host puis %v", got, wantNames)
+		t.Errorf("scrape headers %v, want Host then %v", got, wantNames)
 	}
 	if ua := reqs[0].HeaderValue("User-Agent"); ua == "" || ua != headerOf(p, "User-Agent") {
-		t.Errorf("User-Agent du scrape %q, profil %q", ua, headerOf(p, "User-Agent"))
+		t.Errorf("scrape User-Agent %q, profile %q", ua, headerOf(p, "User-Agent"))
 	}
 	if !strings.Contains(reqs[0].RawQuery, "info_hash="+emulation.Encode(a[:], p.Encoding)) {
-		t.Errorf("info_hash non encodé comme le profil: %s", reqs[0].RawQuery)
+		t.Errorf("info_hash not encoded like the profile: %s", reqs[0].RawQuery)
 	}
 
-	// Le moteur démarre le meilleur candidat (b : 50 leechers), pas un tirage.
+	// The engine starts the best candidate (b: 50 leechers), not a draw.
 	h.start()
 	if got := h.eng.Snapshot().Torrents; len(got) != 1 || got[0].InfoHash != b {
-		t.Fatalf("actif = %v, want b", got)
+		t.Fatalf("active = %v, want b", got)
 	}
-	// La boucle du moteur a fait un tour au démarrage : le tracker est limité, pas de 2e requête.
+	// The engine loop did a round at startup: the tracker is rate-limited, no 2nd request.
 	if n := len(scrapeRequests(trk)); n != 1 {
-		t.Errorf("%d scrapes après Start, want 1", n)
+		t.Errorf("%d scrapes after Start, want 1", n)
 	}
 }
 
@@ -188,7 +188,7 @@ func headerOf(p *emulation.Profile, name string) string {
 	return ""
 }
 
-// Un changement de profil à chaud change les en-têtes des scrapes suivants.
+// A hot profile change changes the headers of subsequent scrapes.
 func TestScrapeHeadersFollowHotProfileChange(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	h := newHarness(t, swarmCfg)
@@ -212,14 +212,14 @@ func TestScrapeHeadersFollowHotProfileChange(t *testing.T) {
 	p1, _ := emulation.LoadEmbedded("qbittorrent-5.3.0")
 	p2, _ := emulation.LoadEmbedded("transmission-4.1.4")
 	if got := reqs[0].HeaderValue("User-Agent"); got != headerOf(p1, "User-Agent") {
-		t.Errorf("1er scrape: UA %q", got)
+		t.Errorf("1st scrape: UA %q", got)
 	}
 	if got := reqs[1].HeaderValue("User-Agent"); got != headerOf(p2, "User-Agent") || got == headerOf(p1, "User-Agent") {
-		t.Errorf("2e scrape après changement de profil: UA %q, want %q", got, headerOf(p2, "User-Agent"))
+		t.Errorf("2nd scrape after profile change: UA %q, want %q", got, headerOf(p2, "User-Agent"))
 	}
 }
 
-// Critère : un tracker qui ne scrape pas n'est plus sollicité avant 30 min.
+// Criterion: a tracker that does not scrape is not queried again before 30 min.
 func TestScrapeFailureBlocksTrackerFor30Minutes(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	h := newHarness(t, swarmCfg)
@@ -235,22 +235,22 @@ func TestScrapeFailureBlocksTrackerFor30Minutes(t *testing.T) {
 		h.eng.scrapeRound(ctx)
 	}
 	if n := len(scrapeRequests(trk)); n != 1 {
-		t.Fatalf("%d scrapes avant 30 min, want 1", n)
+		t.Fatalf("%d scrapes before 30 min, want 1", n)
 	}
 	h.clk.Advance(time.Minute)
 	h.eng.scrapeRound(ctx)
 	if n := len(scrapeRequests(trk)); n != 2 {
-		t.Fatalf("%d scrapes à 30 min, want 2", n)
+		t.Fatalf("%d scrapes at 30 min, want 2", n)
 	}
-	// Torrents notés « inconnus » : aucune entrée dans le cache.
+	// Torrents marked "unknown": no entry in the cache.
 	for _, tr := range h.eng.lib.Torrents() {
 		if _, ok := h.eng.cache.Get(tr.InfoHash); ok {
-			t.Errorf("%s connu alors que le scrape échoue", tr.Name)
+			t.Errorf("%s known although the scrape fails", tr.Name)
 		}
 	}
 }
 
-// Un tracker sans scrape (URL d'annonce non convertible) n'est pas interrogé du tout, ni en boucle.
+// A tracker without scrape (announce URL not convertible) is not queried at all, not even in a loop.
 func TestScrapeUnsupportedTrackerIsNotRetried(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	h := newHarness(t, swarmCfg)
@@ -266,15 +266,15 @@ func TestScrapeUnsupportedTrackerIsNotRetried(t *testing.T) {
 		h.eng.scrapeRound(ctx)
 	}
 	if n := len(trk.Requests()); n != 0 {
-		t.Errorf("%d requêtes vers un tracker sans scrape (ErrScrapeUnsupported se détecte sans réseau)", n)
+		t.Errorf("%d requests to a tracker without scrape (ErrScrapeUnsupported is detected without network)", n)
 	}
 }
 
-// Critère : nombre de requêtes borné — 1 par tracker et par 30 min (ou min_request_interval s'il est plus long).
+// Criterion: bounded number of requests — 1 per tracker per 30 min (or min_request_interval if longer).
 func TestScrapeRequestsAreBoundedOverSixHours(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		minReq int // secondes
+		minReq int // seconds
 		want   int
 	}{
 		{"30 min", 0, 13},                     // t = 0, 30, …, 360 min
@@ -296,13 +296,13 @@ func TestScrapeRequestsAreBoundedOverSixHours(t *testing.T) {
 				h.eng.scrapeRound(ctx)
 			}
 			if got := len(scrapeRequests(trk)); got != tc.want {
-				t.Errorf("%d scrapes en 6 h simulées, want %d", got, tc.want)
+				t.Errorf("%d scrapes in 6 simulated hours, want %d", got, tc.want)
 			}
 		})
 	}
 }
 
-// Lots : au plus MaxHTTPScrapeHashes par requête HTTP, les torrents tournent.
+// Batches: at most MaxHTTPScrapeHashes per HTTP request, torrents rotate.
 func TestScrapeHTTPBatchesAreBoundedAndRotate(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	h := newHarness(t, swarmCfg)
@@ -325,21 +325,21 @@ func TestScrapeHTTPBatchesAreBoundedAndRotate(t *testing.T) {
 	for i, r := range reqs {
 		hs := scrapedHashes(t, r)
 		if len(hs) > tracker.MaxHTTPScrapeHashes {
-			t.Errorf("requête %d : %d hashes (> %d)", i, len(hs), tracker.MaxHTTPScrapeHashes)
+			t.Errorf("request %d: %d hashes (> %d)", i, len(hs), tracker.MaxHTTPScrapeHashes)
 		}
 		for _, x := range hs {
-			if seen[x] && i < 2 { // 3e lot : 20 nouveaux + les plus anciens
-				t.Errorf("requête %d : %s déjà scrapé alors que d'autres attendent", i, x)
+			if seen[x] && i < 2 { // 3rd batch: 20 new ones + the oldest
+				t.Errorf("request %d: %s already scraped while others are waiting", i, x)
 			}
 			seen[x] = true
 		}
 	}
 	if len(seen) != 120 {
-		t.Errorf("%d torrents couverts en 3 requêtes, want 120", len(seen))
+		t.Errorf("%d torrents covered in 3 requests, want 120", len(seen))
 	}
 }
 
-// Seuls les torrents en attente sont scrapés, et seulement avec selection=swarm.
+// Only pending torrents are scraped, and only with selection=swarm.
 func TestScrapeOnlyWaitingTorrentsAndOnlyForSwarm(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	h := newHarness(t, func(c *config.Config) { swarmCfg(c); c.MaxActiveTorrents = 1 })
@@ -347,22 +347,22 @@ func TestScrapeOnlyWaitingTorrentsAndOnlyForSwarm(t *testing.T) {
 	h.torrent("b", trk)
 	scrapeTracker(trk, nil, 0, false)
 	h.start()
-	// Le tour de démarrage tourne dans la goroutine du moteur : on attend son effet.
-	trk.WaitRequests(2, waitBound) // 1 annonce + 1 scrape
+	// The startup round runs in the engine goroutine: we wait for its effect.
+	trk.WaitRequests(2, waitBound) // 1 announce + 1 scrape
 	reqs := scrapeRequests(trk)
 	if len(reqs) != 1 {
 		t.Fatalf("%d scrapes, want 1", len(reqs))
 	}
 	active := h.eng.Snapshot().Torrents
 	if len(active) != 1 {
-		t.Fatalf("%d actifs", len(active))
+		t.Fatalf("%d active", len(active))
 	}
 	hs := scrapedHashes(t, reqs[0])
 	if len(hs) != 1 || hs[0] == active[0].InfoHash {
-		t.Errorf("le scrape contient %v : doit être le seul torrent en attente, pas l'actif %s", hs, active[0].InfoHash)
+		t.Errorf("the scrape contains %v: must be the only pending torrent, not the active %s", hs, active[0].InfoHash)
 	}
 
-	// selection=random : plus aucun scrape, même 31 min plus tard.
+	// selection=random: no more scrapes, even 31 min later.
 	cfg := h.eng.Snapshot().Config
 	cfg.Selection = config.SelectionRandom
 	if err := h.eng.ApplyConfig(cfg); err != nil {
@@ -372,56 +372,56 @@ func TestScrapeOnlyWaitingTorrentsAndOnlyForSwarm(t *testing.T) {
 	h.clk.Advance(scrapeMinGap + time.Minute)
 	h.eng.scrapeRound(context.Background())
 	if n := len(scrapeRequests(trk)); n != 1 {
-		t.Errorf("%d scrapes avec selection=random, want 1 (celui d'avant)", n)
+		t.Errorf("%d scrapes with selection=random, want 1 (the earlier one)", n)
 	}
 }
 
-// Critère : rotation après 6 h simulées sans leecher (keepIdleTorrents=true) ;
-// le torrent remplacé reçoit « stopped », n'est pas archivé, et le remplaçant a des leechers.
+// Criterion: rotation after 6 simulated hours without leechers (keepIdleTorrents=true);
+// the replaced torrent receives "stopped", is not archived, and the replacement has leechers.
 func TestIdleTorrentRotatedAfterSixHours(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	h := newHarness(t, func(c *config.Config) { c.KeepIdleTorrents = true; c.MaxActiveTorrents = 1 })
 	a := h.torrent("a", trk)
 	b := h.torrent("b", trk)
-	swarm(trk, map[string][2]int{a.Hex(): {5, 0}}) // a : aucun leecher ; b : 5 leechers
+	swarm(trk, map[string][2]int{a.Hex(): {5, 0}}) // a: no leechers; b: 5 leechers
 	scanLibrary(t, h)
-	h.eng.cache.Set(b, 10, 20) // résultat de scrape
+	h.eng.cache.Set(b, 10, 20) // scrape result
 	h.start()
 	h.wait("announce.ok a", is(events.AnnounceOK, a))
 
-	step := 40 * time.Minute // > interval + jitter : une annonce à chaque pas
+	step := 40 * time.Minute // > interval + jitter: one announce per step
 	for i := 1; i <= 8; i++ {
 		if i == 8 {
-			h.eng.cache.Set(b, 10, 20) // résultat frais (le cache oublie après 3 h)
+			h.eng.cache.Set(b, 10, 20) // fresh result (the cache forgets after 3 h)
 		}
-		h.clk.BlockUntil(waiters) // timer de l'announcer enregistré : sinon l'avance est perdue
+		h.clk.BlockUntil(waiters) // announcer timer registered: otherwise the advance is lost
 		h.clk.Advance(step)
 		h.wait("announce.ok a", is(events.AnnounceOK, a))
 		if h.count(events.SeedStopped) != 0 {
-			t.Fatalf("rotation après %v seulement", time.Duration(i)*step)
+			t.Fatalf("rotation after only %v", time.Duration(i)*step)
 		}
 	}
 	h.clk.BlockUntil(waiters)
-	h.clk.Advance(step) // 6 h exactement depuis la première annonce sans leecher
+	h.clk.Advance(step) // exactly 6 h since the first announce without leechers
 	h.wait("seed.stopped a", is(events.SeedStopped, a))
 	h.wait("seed.started b", is(events.SeedStarted, b))
 
 	if h.count(events.TorrentArchived) != 0 {
-		t.Error("le torrent tourné ne doit pas être archivé")
+		t.Error("the rotated torrent must not be archived")
 	}
 	if _, err := os.Stat(filepath.Join(h.dir, "a.torrent")); err != nil {
-		t.Errorf("a doit rester dans torrents/: %v", err)
+		t.Errorf("a must stay in torrents/: %v", err)
 	}
 	reqs := requestsFor(trk, a)
 	if param(reqs[len(reqs)-1], "event") != "stopped" {
-		t.Errorf("a : dernière requête %q, want stopped", param(reqs[len(reqs)-1], "event"))
+		t.Errorf("a: last request %q, want stopped", param(reqs[len(reqs)-1], "event"))
 	}
 	if got := h.eng.Snapshot().Torrents; len(got) != 1 || got[0].InfoHash != b {
-		t.Errorf("actif = %v, want b", got)
+		t.Errorf("active = %v, want b", got)
 	}
 }
 
-// Sans candidat de score > 0, ou avec keepIdleTorrents=false, ou rotateIdleAfter=0 : pas de rotation.
+// Without a candidate of score > 0, or with keepIdleTorrents=false, or rotateIdleAfter=0: no rotation.
 func TestIdleRotationNeedsCandidateAndSetting(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -429,7 +429,7 @@ func TestIdleRotationNeedsCandidateAndSetting(t *testing.T) {
 		after     time.Duration
 		candidate bool
 	}{
-		{"pas de candidat", true, 6 * time.Hour, false},
+		{"no candidate", true, 6 * time.Hour, false},
 		{"rotateIdleAfter=0", true, 0, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -449,12 +449,12 @@ func TestIdleRotationNeedsCandidateAndSetting(t *testing.T) {
 				if tc.candidate {
 					h.eng.cache.Set(b, 10, 20)
 				}
-				h.clk.BlockUntil(waiters) // timer de l'announcer enregistré : sinon l'avance est perdue
+				h.clk.BlockUntil(waiters) // announcer timer registered: otherwise the advance is lost
 				h.clk.Advance(40 * time.Minute)
 				h.wait("announce.ok a", is(events.AnnounceOK, a))
 			}
 			if n := h.count(events.SeedStopped); n != 0 {
-				t.Errorf("%d seed.stopped : rotation inattendue", n)
+				t.Errorf("%d seed.stopped: unexpected rotation", n)
 			}
 		})
 	}

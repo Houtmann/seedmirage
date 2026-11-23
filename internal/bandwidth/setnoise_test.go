@@ -14,19 +14,19 @@ func TestSetNoiseToggle(t *testing.T) {
 	d.UpdatePeers(h(1), 0, 2)
 	d.UpdatePeers(h(2), 0, 2)
 	if sp := d.Speeds(); sp[h(1)] != 500 || sp[h(2)] != 500 {
-		t.Fatalf("sans bruit: %v, veut 500/500", sp)
+		t.Fatalf("without noise: %v, want 500/500", sp)
 	}
 	d.SetNoise(testRand(1))
-	for range 20 { // le bruit avance à chaque recalcul
+	for range 20 { // the noise advances on each recompute
 		clk.Advance(30 * time.Second)
 		d.UpdatePeers(h(1), 0, 2)
 	}
 	if sp := d.Speeds(); sp[h(1)] == sp[h(2)] {
-		t.Fatalf("avec bruit: vitesses identiques %v", sp)
+		t.Fatalf("with noise: identical speeds %v", sp)
 	}
 	d.SetNoise(nil)
 	if sp := d.Speeds(); sp[h(1)] != 500 || sp[h(2)] != 500 {
-		t.Fatalf("bruit désactivé: %v, veut 500/500", sp)
+		t.Fatalf("noise disabled: %v, want 500/500", sp)
 	}
 }
 
@@ -57,5 +57,5 @@ func TestSetNoiseConcurrent(_ *testing.T) {
 }
 
 func testRand(seed uint64) *rand.Rand {
-	return rand.New(rand.NewPCG(seed, 2)) //nolint:gosec // déterministe pour les tests
+	return rand.New(rand.NewPCG(seed, 2)) //nolint:gosec // deterministic for tests
 }

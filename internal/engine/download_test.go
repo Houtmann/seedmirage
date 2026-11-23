@@ -14,13 +14,13 @@ import (
 )
 
 const (
-	dlSize = 1 << 30 // taille des torrents du harnais
-	// dlRateKiB : 3495 Kio/s → la copie de 1 Gio dure un peu plus de 300 s.
+	dlSize = 1 << 30 // size of the harness torrents
+	// dlRateKiB: 3495 KiB/s → copying 1 GiB takes a little over 300 s.
 	dlRateKiB = 3495
-	dlRate    = dlRateKiB * 1024 // o/s
-	// ulRate : upload d'un torrent en téléchargement : 1000 Kio/s × 0,2.
+	dlRate    = dlRateKiB * 1024 // B/s
+	// ulRate: upload of a torrent being downloaded: 1000 KiB/s × 0.2.
 	ulRate = 1000 * 1024 / 5
-	// waiters : tickers du moteur (contrôle, scrape, dispatcher) + timer de l'announcer.
+	// waiters: engine tickers (control, scrape, dispatcher) + announcer timer.
 	waiters = 4
 )
 
@@ -34,12 +34,12 @@ func intParam(t *testing.T, r trackertest.Request, key string) int64 {
 	t.Helper()
 	n, err := strconv.ParseInt(param(r, key), 10, 64)
 	if err != nil {
-		t.Fatalf("paramètre %s = %q: %v", key, param(r, key), err)
+		t.Fatalf("parameter %s = %q: %v", key, param(r, key), err)
 	}
 	return n
 }
 
-// step avance l'horloge de d une fois l'announcer en attente, puis attend l'annonce réussie qui en résulte.
+// step advances the clock by d once the announcer is waiting, then waits for the resulting successful announce.
 func (h *harness) step(d time.Duration, hash torrent.InfoHash) {
 	h.t.Helper()
 	h.clk.BlockUntil(waiters)
@@ -47,8 +47,8 @@ func (h *harness) step(d time.Duration, hash torrent.InfoHash) {
 	h.wait("announce.ok", is(events.AnnounceOK, hash))
 }
 
-// Scénario : started (left = taille) → annonces régulières (left décroît) → completed
-// (une fois, left = 0) → annonces régulières (left = 0).
+// Scenario: started (left = size) → regular announces (left decreases) → completed
+// (once, left = 0) → regular announces (left = 0).
 func TestSimulatedDownloadScenario(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	trk.Respond(func(trackertest.Request) trackertest.Response { return trackertest.OK(60, 10, 5) })
@@ -57,11 +57,11 @@ func TestSimulatedDownloadScenario(t *testing.T) {
 	h.start()
 	h.wait("started", is(events.AnnounceOK, a))
 
-	for i := 0; i < 4; i++ { // t = 70, 140, 210, 280 s : toujours en téléchargement
+	for i := 0; i < 4; i++ { // t = 70, 140, 210, 280 s: still downloading
 		h.step(70*time.Second, a)
 	}
 	h.clk.BlockUntil(waiters)
-	h.clk.Advance(30 * time.Second) // t = 310 s : plus rien à télécharger, prochaine annonce régulière après 340 s
+	h.clk.Advance(30 * time.Second) // t = 310 s: nothing left to download, next regular announce after 340 s
 	h.eng.tickLocked(context.Background())
 	h.wait("completed", is(events.AnnounceOK, a))
 	h.step(70*time.Second, a)
@@ -76,57 +76,57 @@ func TestSimulatedDownloadScenario(t *testing.T) {
 		kinds = append(kinds, param(r, "event"))
 		up, down, left := intParam(t, r, "uploaded"), intParam(t, r, "downloaded"), intParam(t, r, "left")
 		if up < prevUp || down < prevDown || left > prevLeft {
-			t.Errorf("requête %d : uploaded=%d downloaded=%d left=%d (précédents %d %d %d)", i, up, down, left, prevUp, prevDown, prevLeft)
+			t.Errorf("request %d: uploaded=%d downloaded=%d left=%d (previous %d %d %d)", i, up, down, left, prevUp, prevDown, prevLeft)
 		}
 		if down+left != dlSize || left < 0 || down > dlSize {
-			t.Errorf("requête %d : downloaded=%d left=%d, taille %d", i, down, left, int64(dlSize))
+			t.Errorf("request %d: downloaded=%d left=%d, size %d", i, down, left, int64(dlSize))
 		}
 		prevUp, prevDown, prevLeft = up, down, left
 		if param(r, "event") == "completed" {
 			completed++
 			if left != 0 || down != dlSize {
-				t.Errorf("completed : downloaded=%d left=%d", down, left)
+				t.Errorf("completed: downloaded=%d left=%d", down, left)
 			}
 		}
 	}
 	want := []string{"started", "", "", "", "", "completed", "", ""}
 	if len(kinds) != len(want) {
-		t.Fatalf("événements = %q, veut %q", kinds, want)
+		t.Fatalf("events = %q, want %q", kinds, want)
 	}
 	for i := range want {
 		if kinds[i] != want[i] {
-			t.Fatalf("événements = %q, veut %q", kinds, want)
+			t.Fatalf("events = %q, want %q", kinds, want)
 		}
 	}
 	if completed != 1 {
-		t.Errorf("%d completed, veut 1", completed)
+		t.Errorf("%d completed, want 1", completed)
 	}
-	// started : left = taille, tout à 0.
+	// started: left = size, everything else 0.
 	if s := reqs[0]; intParam(t, s, "left") != dlSize || intParam(t, s, "downloaded") != 0 || intParam(t, s, "uploaded") != 0 {
-		t.Errorf("started : %s", s.RawQuery)
+		t.Errorf("started: %s", s.RawQuery)
 	}
-	// Première annonce régulière à t = 70 s : progression et upload ×0,2 exacts.
+	// First regular announce at t = 70 s: progress and upload ×0.2 exact.
 	r := reqs[1]
 	if got := intParam(t, r, "downloaded"); got != 70*dlRate {
-		t.Errorf("downloaded à 70 s = %d, veut %d", got, int64(70*dlRate))
+		t.Errorf("downloaded at 70 s = %d, want %d", got, int64(70*dlRate))
 	}
 	if got := intParam(t, r, "uploaded"); got != 70*ulRate {
-		t.Errorf("uploaded à 70 s = %d, veut %d (×0,2)", got, int64(70*ulRate))
+		t.Errorf("uploaded at 70 s = %d, want %d (×0.2)", got, int64(70*ulRate))
 	}
-	// Régulières après completed : left = 0.
+	// Regular ones after completed: left = 0.
 	for _, r := range reqs[6:] {
 		if intParam(t, r, "left") != 0 {
-			t.Errorf("régulière après completed : left = %s", param(r, "left"))
+			t.Errorf("regular after completed: left = %s", param(r, "left"))
 		}
 	}
-	// Après la complétion, la vitesse d'upload n'est plus réduite.
+	// After completion, the upload speed is no longer reduced.
 	if snap := h.eng.Snapshot(); len(snap.Torrents) != 1 || snap.Torrents[0].Left != 0 || snap.Torrents[0].Downloaded != dlSize {
 		t.Errorf("snapshot = %+v", snap.Torrents)
 	}
 }
 
-// Redémarrage au milieu : la progression est conservée, started annonce
-// downloaded = 0 et le left restant, même si l'option est désactivée entre-temps.
+// Restart in the middle: progress is kept, started announces
+// downloaded = 0 and the remaining left, even if the option is disabled in the meantime.
 func TestSimulatedDownloadRestartResumes(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	trk.Respond(func(trackertest.Request) trackertest.Response { return trackertest.OK(60, 10, 5) })
@@ -142,16 +142,16 @@ func TestSimulatedDownloadRestartResumes(t *testing.T) {
 	progress := int64(140 * dlRate)
 	ts := h.loadState().Torrents[a.Hex()]
 	if ts.Progress == nil || *ts.Progress != progress || ts.DownloadedTotal != progress {
-		t.Fatalf("état persisté = %+v, veut progress=downloadedTotal=%d", ts, progress)
+		t.Fatalf("persisted state = %+v, want progress=downloadedTotal=%d", ts, progress)
 	}
 	stops := requestsFor(trk, a)
 	if last := stops[len(stops)-1]; param(last, "event") != "stopped" || intParam(t, last, "left") != dlSize-progress {
-		t.Errorf("stopped : %s", last.RawQuery)
+		t.Errorf("stopped: %s", last.RawQuery)
 	}
 
 	cfg := baseConfig()
 	simConfig(&cfg)
-	cfg.SimulateDownload = false // l'option ne concerne que les nouveaux torrents
+	cfg.SimulateDownload = false // the option only concerns new torrents
 	e2 := h.engine(cfg)
 	if err := e2.Start(context.Background()); err != nil {
 		t.Fatal(err)
@@ -161,10 +161,10 @@ func TestSimulatedDownloadRestartResumes(t *testing.T) {
 	s2 := reqs[len(reqs)-1]
 	if param(s2, "event") != "started" || intParam(t, s2, "downloaded") != 0 || intParam(t, s2, "uploaded") != 0 ||
 		intParam(t, s2, "left") != dlSize-progress {
-		t.Errorf("started de la session 2 : %s (veut downloaded=0 left=%d)", s2.RawQuery, dlSize-progress)
+		t.Errorf("started of session 2: %s (want downloaded=0 left=%d)", s2.RawQuery, dlSize-progress)
 	}
 	if ti := e2.Snapshot().Torrents[0]; ti.Left != dlSize-progress || ti.Downloaded != 0 {
-		t.Errorf("snapshot session 2 = %+v", ti)
+		t.Errorf("session 2 snapshot = %+v", ti)
 	}
 	h.clk.BlockUntil(waiters)
 	h.clk.Advance(10 * time.Second)
@@ -173,11 +173,11 @@ func TestSimulatedDownloadRestartResumes(t *testing.T) {
 	}
 	ts = h.loadState().Torrents[a.Hex()]
 	if want := progress + 10*dlRate; ts.Progress == nil || *ts.Progress != want || ts.DownloadedTotal != want {
-		t.Errorf("après la reprise : %+v, veut %d", ts, want)
+		t.Errorf("after resuming: %+v, want %d", ts, want)
 	}
 }
 
-// Option désactivée (défaut) : le torrent apparaît complet, aucun completed, rien de persisté.
+// Option disabled (default): the torrent appears complete, no completed, nothing persisted.
 func TestSimulatedDownloadOffIsUnchanged(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	trk.Respond(func(trackertest.Request) trackertest.Response { return trackertest.OK(60, 10, 5) })
@@ -191,16 +191,16 @@ func TestSimulatedDownloadOffIsUnchanged(t *testing.T) {
 	}
 	for _, r := range requestsFor(trk, a) {
 		if param(r, "event") == "completed" || param(r, "left") != "0" || param(r, "downloaded") != "0" {
-			t.Errorf("requête inattendue : %s", r.RawQuery)
+			t.Errorf("unexpected request: %s", r.RawQuery)
 		}
 	}
 	if ts := h.loadState().Torrents[a.Hex()]; ts.Progress != nil || ts.DownloadedTotal != 0 {
-		t.Errorf("état = %+v, veut un torrent complet", ts)
+		t.Errorf("state = %+v, want a complete torrent", ts)
 	}
 }
 
-// Un torrent déjà connu de state.json est complet, même option activée ; un torrent
-// dont la progression persistée est égale à la taille ne reçoit pas de completed.
+// A torrent already known to state.json is complete, even with the option enabled; a torrent
+// whose persisted progress equals the size does not receive a completed.
 func TestSimulatedDownloadKnownAndCompleteTorrents(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	trk.Respond(func(trackertest.Request) trackertest.Response { return trackertest.OK(60, 10, 5) })
@@ -233,18 +233,18 @@ func TestSimulatedDownloadKnownAndCompleteTorrents(t *testing.T) {
 			}
 			reqs := requestsFor(trk, a)
 			if r := reqs[0]; param(r, "event") != "started" || param(r, "left") != "0" || param(r, "downloaded") != "0" {
-				t.Errorf("started : %s", r.RawQuery)
+				t.Errorf("started: %s", r.RawQuery)
 			}
 			for _, r := range reqs {
 				if param(r, "event") == "completed" || param(r, "left") != "0" || param(r, "downloaded") != "0" {
-					t.Errorf("requête inattendue pour un torrent complet : %s", r.RawQuery)
+					t.Errorf("unexpected request for a complete torrent: %s", r.RawQuery)
 				}
 			}
 		})
 	}
 }
 
-// Sans seeder, rien n'est téléchargé ; le torrent n'est ni archivé comme « essaim sans leecher » ni remplacé.
+// Without seeders, nothing is downloaded; the torrent is neither archived as a "swarm without leechers" nor replaced.
 func TestSimulatedDownloadNoSeedersNoProgress(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	trk.Respond(func(trackertest.Request) trackertest.Response { return trackertest.OK(60, 0, 0) })
@@ -256,10 +256,10 @@ func TestSimulatedDownloadNoSeedersNoProgress(t *testing.T) {
 	h.eng.tickLocked(context.Background())
 	snap := h.eng.Snapshot()
 	if len(snap.Torrents) != 1 {
-		t.Fatalf("%d torrents actifs, veut 1 (pas d'archivage pendant le téléchargement)", len(snap.Torrents))
+		t.Fatalf("%d active torrents, want 1 (no archiving during the download)", len(snap.Torrents))
 	}
 	if ti := snap.Torrents[0]; ti.Left != dlSize || ti.Downloaded != 0 || ti.Uploaded != 0 {
-		t.Errorf("snapshot = %+v, veut aucun transfert", ti)
+		t.Errorf("snapshot = %+v, want no transfer", ti)
 	}
 	if n := h.count(events.SeedStopped); n != 0 {
 		t.Errorf("%d seed.stopped", n)

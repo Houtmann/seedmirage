@@ -1,6 +1,6 @@
-// Package regexgen génère des octets aléatoires qui matchent une expression
-// régulière, en mode octet Latin-1 : chaque rune émise est ≤ 0xFF et sort comme
-// UN octet. Il sert à produire les peer_id et key décrits par les profils clients.
+// Package regexgen generates random bytes that match a regular
+// expression, in Latin-1 byte mode: every emitted rune is ≤ 0xFF and comes out
+// as ONE byte. It produces the peer_id and key values described by client profiles.
 package regexgen
 
 import (
@@ -13,13 +13,13 @@ import (
 	"unicode"
 )
 
-// maxRepeat borne les opérateurs non bornés (`*`, `+`).
+// maxRepeat bounds the unbounded operators (`*`, `+`).
 const maxRepeat = 8
 
-// ErrUnsupported est renvoyée (enveloppée) pour tout opérateur non géré.
+// ErrUnsupported is returned (wrapped) for any unhandled operator.
 var ErrUnsupported = errors.New("regexgen: unsupported construct")
 
-// ErrEmptyClass est renvoyée quand une classe ne contient aucune rune ≤ 0xFF.
+// ErrEmptyClass is returned when a class contains no rune ≤ 0xFF.
 var ErrEmptyClass = errors.New("regexgen: class has no byte in 0x00-0xFF")
 
 type node interface {
@@ -32,7 +32,7 @@ func (l literal) gen(_ *rand.Rand, out []byte) []byte { return append(out, byte(
 
 type byteRange struct{ lo, hi byte }
 
-// class est un ensemble de plages d'octets ; total = nombre d'octets couverts.
+// class is a set of byte ranges; total = number of bytes covered.
 type class struct {
 	ranges []byteRange
 	total  int
@@ -47,7 +47,7 @@ func (c *class) gen(r *rand.Rand, out []byte) []byte {
 		}
 		n -= size
 	}
-	panic("regexgen: unreachable") // total == somme des tailles
+	panic("regexgen: unreachable") // total == sum of sizes
 }
 
 type concat []node
@@ -81,12 +81,12 @@ func (rp *repeat) gen(r *rand.Rand, out []byte) []byte {
 	return out
 }
 
-// Generator produit des octets qui matchent le motif compilé.
+// Generator produces bytes that match the compiled pattern.
 type Generator struct {
 	root node
 }
 
-// Compile analyse le motif (syntaxe Perl de regexp/syntax) et prépare le générateur.
+// Compile parses the pattern (Perl syntax of regexp/syntax) and prepares the generator.
 func Compile(pattern string) (*Generator, error) {
 	re, err := syntax.Parse(pattern, syntax.Perl)
 	if err != nil {
@@ -99,8 +99,8 @@ func Compile(pattern string) (*Generator, error) {
 	return &Generator{root: n}, nil
 }
 
-// Generate renvoie une nouvelle séquence d'octets matchant le motif.
-// La sortie est déterministe pour une source r donnée.
+// Generate returns a new byte sequence matching the pattern.
+// The output is deterministic for a given source r.
 func (g *Generator) Generate(r *rand.Rand) []byte {
 	return g.root.gen(r, nil)
 }
@@ -109,7 +109,7 @@ func build(re *syntax.Regexp) (node, error) {
 	switch re.Op {
 	case syntax.OpEmptyMatch, syntax.OpBeginLine, syntax.OpEndLine,
 		syntax.OpBeginText, syntax.OpEndText:
-		return concat(nil), nil // ancres ignorées
+		return concat(nil), nil // anchors ignored
 	case syntax.OpLiteral:
 		c := make(concat, 0, len(re.Rune))
 		for _, ru := range re.Rune {
@@ -173,7 +173,7 @@ func build(re *syntax.Regexp) (node, error) {
 	}
 }
 
-// foldClass renvoie la classe {ru et ses variantes de casse} bornée à 0xFF.
+// foldClass returns the class {ru and its case variants} bounded to 0xFF.
 func foldClass(ru rune) (node, error) {
 	set := []rune{ru}
 	for f := unicode.SimpleFold(ru); f != ru; f = unicode.SimpleFold(f) {
@@ -187,7 +187,7 @@ func foldClass(ru rune) (node, error) {
 	return newClass(pairs)
 }
 
-// newClass construit une classe depuis des paires [lo, hi] de runes, bornées à 0x00–0xFF.
+// newClass builds a class from [lo, hi] rune pairs, bounded to 0x00–0xFF.
 func newClass(pairs []rune) (node, error) {
 	c := &class{}
 	for i := 0; i+1 < len(pairs); i += 2 {
@@ -205,8 +205,8 @@ func newClass(pairs []rune) (node, error) {
 	return c, nil
 }
 
-// Matches indique si b, lu en Latin-1 (un octet = une rune), matche entièrement
-// le motif (ancré implicitement). Utilitaire pour les tests.
+// Matches reports whether b, read as Latin-1 (one byte = one rune), fully matches
+// the pattern (implicitly anchored). Helper for tests.
 func Matches(pattern string, b []byte) bool {
 	rs := make([]rune, len(b))
 	for i, c := range b {

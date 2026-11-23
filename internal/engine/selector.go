@@ -8,28 +8,28 @@ import (
 	"seedmirage/internal/torrent"
 )
 
-// Selector choisit les torrents à démarrer parmi les candidats (torrents de la
-// bibliothèque qui ne sont pas actifs). Il n'est appelé que depuis la
-// goroutine qui tient le verrou d'opérations de l'engine : pas besoin d'être
-// sûr en concurrence.
+// Selector chooses the torrents to start among the candidates (library
+// torrents that are not active). It is only called from the
+// goroutine holding the engine's operations lock: it does not need to be
+// safe for concurrent use.
 type Selector interface {
 	Pick(candidates []*torrent.Torrent, n int) []*torrent.Torrent
 }
 
-// swarmNoise : amplitude de l'aléa multiplicatif du score (±10 %), pour ne pas
-// toujours prendre les mêmes torrents à score voisin.
+// swarmNoise: amplitude of the multiplicative randomness of the score (±10 %), so as not to
+// always pick the same torrents with close scores.
 const swarmNoise = 0.1
 
-// SwarmSelector classe les candidats par bandwidth.Weight de l'essaim connu
-// (scrape ou annonce), avec un aléa de ±10 %. Les torrents à essaim inconnu
-// passent après tous les connus, dans un ordre aléatoire. Lit le cache sans
-// jamais bloquer sur le réseau.
+// SwarmSelector ranks the candidates by bandwidth.Weight of the known swarm
+// (scrape or announce), with ±10 % randomness. Torrents with an unknown swarm
+// come after all the known ones, in random order. Reads the cache without
+// ever blocking on the network.
 type SwarmSelector struct {
 	Cache *SwarmCache
 	Rand  *rand.Rand
 }
 
-// Pick renvoie au plus n candidats : connus par score décroissant, puis inconnus.
+// Pick returns at most n candidates: known ones by decreasing score, then unknown ones.
 func (s SwarmSelector) Pick(candidates []*torrent.Torrent, n int) []*torrent.Torrent {
 	if n <= 0 || len(candidates) == 0 {
 		return nil
@@ -47,7 +47,7 @@ func (s SwarmSelector) Pick(candidates []*torrent.Torrent, n int) []*torrent.Tor
 			unknown = append(unknown, t)
 		}
 	}
-	s.Rand.Shuffle(len(known), func(i, j int) { known[i], known[j] = known[j], known[i] }) // départage les égalités
+	s.Rand.Shuffle(len(known), func(i, j int) { known[i], known[j] = known[j], known[i] }) // breaks ties
 	sort.SliceStable(known, func(i, j int) bool { return known[i].score > known[j].score })
 	s.Rand.Shuffle(len(unknown), func(i, j int) { unknown[i], unknown[j] = unknown[j], unknown[i] })
 	out := make([]*torrent.Torrent, 0, min(n, len(candidates)))
@@ -58,12 +58,12 @@ func (s SwarmSelector) Pick(candidates []*torrent.Torrent, n int) []*torrent.Tor
 	return out[:min(n, len(out))]
 }
 
-// RandomSelector tire n candidats au hasard.
+// RandomSelector draws n candidates at random.
 type RandomSelector struct {
 	Rand *rand.Rand
 }
 
-// Pick renvoie au plus n candidats, dans un ordre aléatoire.
+// Pick returns at most n candidates, in random order.
 func (s RandomSelector) Pick(candidates []*torrent.Torrent, n int) []*torrent.Torrent {
 	if n <= 0 || len(candidates) == 0 {
 		return nil

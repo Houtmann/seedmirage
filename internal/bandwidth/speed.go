@@ -7,18 +7,18 @@ import (
 	"time"
 )
 
-// DefaultRenewInterval est l'intervalle de renouvellement par défaut d'UniformModel.
+// DefaultRenewInterval is the default renewal interval of UniformModel.
 const DefaultRenewInterval = 20 * time.Minute
 
-// SpeedModel fournit la vitesse d'upload globale (octets/s) à un instant donné.
-// Le Dispatcher l'appelle sous son verrou : l'implémentation doit être
-// rapide et ne pas rappeler le Dispatcher.
+// SpeedModel provides the global upload speed (bytes/s) at a given instant.
+// The Dispatcher calls it under its lock: the implementation must be
+// fast and must not call back into the Dispatcher.
 type SpeedModel interface {
 	Next(now time.Time) int64
 }
 
-// UniformModel tire la vitesse globale uniformément dans [min, max) et la
-// renouvelle à intervalle fixe. Sûr en concurrence.
+// UniformModel draws the global speed uniformly in [min, max) and
+// renews it at a fixed interval. Safe for concurrent use.
 type UniformModel struct {
 	min, max int64
 	interval time.Duration
@@ -30,17 +30,17 @@ type UniformModel struct {
 	primed  bool
 }
 
-// NewUniformModel crée un modèle uniforme. interval <= 0 vaut
-// DefaultRenewInterval. Si max == min la vitesse est constante. rng est la
-// source aléatoire injectée (obligatoire).
+// NewUniformModel creates a uniform model. interval <= 0 means
+// DefaultRenewInterval. If max == min the speed is constant. rng is the
+// injected random source (required).
 func NewUniformModel(lo, hi int64, interval time.Duration, rng *rand.Rand) (*UniformModel, error) {
 	switch {
 	case rng == nil:
-		return nil, errors.New("bandwidth: source aléatoire manquante")
+		return nil, errors.New("bandwidth: missing random source")
 	case lo < 0:
-		return nil, errors.New("bandwidth: vitesse minimale négative")
+		return nil, errors.New("bandwidth: negative minimum speed")
 	case hi < lo:
-		return nil, errors.New("bandwidth: vitesse maximale inférieure à la minimale")
+		return nil, errors.New("bandwidth: maximum speed below minimum")
 	}
 	if interval <= 0 {
 		interval = DefaultRenewInterval
@@ -48,8 +48,8 @@ func NewUniformModel(lo, hi int64, interval time.Duration, rng *rand.Rand) (*Uni
 	return &UniformModel{min: lo, max: hi, interval: interval, rng: rng}, nil
 }
 
-// Next renvoie la vitesse courante, en la retirant si l'échéance de
-// renouvellement est passée (le premier appel tire une valeur).
+// Next returns the current speed, redrawing it if the renewal
+// deadline has passed (the first call draws a value).
 func (m *UniformModel) Next(now time.Time) int64 {
 	m.mu.Lock()
 	defer m.mu.Unlock()

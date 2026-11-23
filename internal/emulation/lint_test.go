@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// freshProfile renvoie une copie indépendante d'un profil embarqué.
+// freshProfile returns an independent copy of an embedded profile.
 func freshProfile(t *testing.T, name string) *Profile {
 	t.Helper()
 	data, err := EmbeddedData(name)
@@ -100,12 +100,12 @@ func TestLintSpecificRulesReplaceInvalid(t *testing.T) {
 	p := freshProfile(t, "qbittorrent-5.3.0")
 	p.Headers = append(p.Headers, Header{"host", "x"})
 	if fs := Lint(p); hasFinding(fs, LevelError, CodeInvalid) {
-		t.Errorf("Validate redit le même défaut : %v", fs)
+		t.Errorf("Validate repeats the same defect: %v", fs)
 	}
 }
 
 func TestLintVersionPrefixSkipped(t *testing.T) {
-	// Transmission 4.10.0 : composante > 9 (base 62), la règle est sautée.
+	// Transmission 4.10.0: component > 9 (base 62), the rule is skipped.
 	p := freshProfile(t, "transmission-4.1.4")
 	p.Version, p.Name = "4.10.0", "transmission-4.10.0"
 	setHeader(p, "User-Agent", "Transmission/4.10.0")
@@ -149,11 +149,11 @@ func TestLintHostPlacement(t *testing.T) {
 	p := freshProfile(t, "qbittorrent-5.3.0")
 	p.Headers = slices.Insert(p.Headers, 1, Header{"Host", HostPlaceholder})
 	if fs := Lint(p); hasFinding(fs, LevelError, CodeHostHeader) || hasFinding(fs, LevelError, CodeInvalid) {
-		t.Errorf("Host {host} doit être permis : %v", fs)
+		t.Errorf("Host {host} must be allowed: %v", fs)
 	}
 	p.Headers[1].Value = "x"
 	if fs := Lint(p); !hasFinding(fs, LevelError, CodeHostHeader) {
-		t.Errorf("Host avec une autre valeur doit être refusé : %v", fs)
+		t.Errorf("Host with another value must be rejected: %v", fs)
 	}
 }
 

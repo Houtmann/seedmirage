@@ -1,11 +1,11 @@
-// Package clock fournit une horloge injectable : réelle en production,
-// pilotable (Fake) dans les tests. C'est le seul paquet autorisé à appeler
-// time.Now et time.Sleep.
+// Package clock provides an injectable clock: real in production,
+// drivable (Fake) in tests. It is the only package allowed to call
+// time.Now and time.Sleep.
 package clock
 
 import "time"
 
-// Clock est l'unique source de temps du programme.
+// Clock is the program's single source of time.
 type Clock interface {
 	Now() time.Time
 	After(d time.Duration) <-chan time.Time
@@ -14,26 +14,26 @@ type Clock interface {
 	Since(t time.Time) time.Duration
 }
 
-// Timer est un minuteur à un coup.
+// Timer is a one-shot timer.
 type Timer interface {
-	// C renvoie le canal sur lequel l'échéance est signalée.
+	// C returns the channel on which the deadline is signaled.
 	C() <-chan time.Time
-	// Stop arrête le minuteur ; renvoie true s'il était encore actif.
-	// Une valeur déjà en attente dans C est écartée.
+	// Stop stops the timer; it returns true if it was still active.
+	// A value already pending in C is discarded.
 	Stop() bool
-	// Reset réarme le minuteur pour d ; renvoie true s'il était actif.
-	// Une valeur déjà en attente dans C est écartée.
+	// Reset rearms the timer for d; it returns true if it was active.
+	// A value already pending in C is discarded.
 	Reset(d time.Duration) bool
 }
 
-// Ticker émet périodiquement. Les ticks sont perdus si personne ne lit (canal tamponné de 1).
+// Ticker emits periodically. Ticks are dropped if nobody reads (buffered channel of 1).
 type Ticker interface {
 	C() <-chan time.Time
 	Stop()
 	Reset(d time.Duration)
 }
 
-// Real renvoie l'horloge système.
+// Real returns the system clock.
 func Real() Clock { return realClock{} }
 
 type realClock struct{}

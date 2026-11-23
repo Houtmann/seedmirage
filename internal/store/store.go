@@ -1,14 +1,14 @@
-// Package store persiste l'état du moteur dans state.json : totaux d'upload
-// cumulés par torrent, historique horaire (30 jours glissants, heures en UTC)
-// et dernières archives.
+// Package store persists the engine state in state.json: cumulative upload totals
+// per torrent, hourly history (rolling 30 days, hours in UTC)
+// and latest archives.
 //
-// Rôle vis-à-vis des invariants : ces totaux ne servent qu'à
-// l'UI, aux statistiques et au ratio cible « total ». Le compteur `uploaded`
-// envoyé à un tracker reste celui de la session et n'est jamais lu ici.
+// Role with respect to the invariants: these totals only serve
+// the UI, the statistics and the "total" target ratio. The `uploaded` counter
+// sent to a tracker remains the session one and is never read here.
 //
-// Concurrence : Store est sûr pour un usage concurrent. Son verrou est une
-// feuille (aucun appel externe tenu dessous) ; l'écriture sur disque se fait
-// sur une copie, hors de ce verrou.
+// Concurrency: Store is safe for concurrent use. Its lock is a
+// leaf (no external call is made while held); the disk write is done
+// on a copy, outside this lock.
 package store
 
 import (
@@ -26,16 +26,16 @@ import (
 	"seedmirage/internal/clock"
 )
 
-// Limites et version du format.
+// Limits and format version.
 const (
 	Version = 1
-	// HistoryDays : fenêtre glissante de l'historique horaire.
+	// HistoryDays: rolling window of the hourly history.
 	HistoryDays = 30
-	// MaxArchived : nombre d'archives conservées (les plus récentes).
+	// MaxArchived: number of archives kept (the most recent ones).
 	MaxArchived = 500
 )
 
-// TorrentState : compteurs cumulés d'un torrent (clé : info_hash en hexadécimal).
+// TorrentState is cumulative counters of a torrent (key: info_hash in hexadecimal).
 type TorrentState struct {
 	UploadedTotal   int64     `json:"uploadedTotal"`
 	DownloadedTotal int64     `json:"downloadedTotal"`
@@ -43,20 +43,20 @@ type TorrentState struct {
 	LastSeen        time.Time `json:"lastSeen"`
 	Announces       int       `json:"announces"`
 	Failures        int       `json:"failures"`
-	// Progress : octets « téléchargés » d'un torrent en téléchargement simulé ;
-	// nil (absent du JSON) = torrent complet. Le pointeur n'est
-	// jamais modifié en place, seulement remplacé : les copies de l'état
-	// (clone) restent sûres. Distinct de DownloadedTotal, cumul pour l'UI.
+	// Progress: "downloaded" bytes of a torrent in simulated download;
+	// nil (absent from the JSON) = complete torrent. The pointer is
+	// never modified in place, only replaced: copies of the state
+	// (clone) stay safe. Distinct from DownloadedTotal, the cumulative total for the UI.
 	Progress *int64 `json:"progress,omitempty"`
 }
 
-// HourPoint : octets envoyés pendant l'heure UTC commençant à Hour.
+// HourPoint is bytes sent during the UTC hour starting at Hour.
 type HourPoint struct {
 	Hour     time.Time `json:"hour"`
 	Uploaded int64     `json:"uploaded"`
 }
 
-// ArchiveEntry : un torrent archivé.
+// ArchiveEntry is an archived torrent.
 type ArchiveEntry struct {
 	Hash   string    `json:"hash"`
 	Name   string    `json:"name"`
@@ -64,13 +64,13 @@ type ArchiveEntry struct {
 	At     time.Time `json:"at"`
 }
 
-// State est le contenu de state.json.
+// State is the content of state.json.
 type State struct {
 	Version  int                     `json:"version"`
 	Torrents map[string]TorrentState `json:"torrents"`
-	// Hourly : trié par heure croissante.
+	// Hourly: sorted by ascending hour.
 	Hourly []HourPoint `json:"hourly"`
-	// Archived : du plus ancien au plus récent.
+	// Archived: from oldest to most recent.
 	Archived []ArchiveEntry `json:"archived"`
 }
 
@@ -78,7 +78,7 @@ func newState() State {
 	return State{Version: Version, Torrents: map[string]TorrentState{}}
 }
 
-// clone renvoie une copie profonde.
+// clone returns a deep copy.
 func (s State) clone() State {
 	c := State{Version: s.Version, Torrents: make(map[string]TorrentState, len(s.Torrents))}
 	for k, v := range s.Torrents {
@@ -89,7 +89,7 @@ func (s State) clone() State {
 	return c
 }
 
-// sanitize répare un état lu sur disque (valeurs négatives, tri, bornes).
+// sanitize repairs a state read from disk (negative values, sorting, bounds).
 func (s *State) sanitize(now time.Time) {
 	if s.Version == 0 {
 		s.Version = Version
@@ -116,7 +116,7 @@ func (s *State) sanitize(now time.Time) {
 	s.prune(now)
 }
 
-// addHour ajoute n à l'heure h (UTC, tronquée), en gardant Hourly trié.
+// addHour adds n to hour h (UTC, truncated), keeping Hourly sorted.
 func (s *State) addHour(h time.Time, n int64) {
 	i := len(s.Hourly)
 	for i > 0 && s.Hourly[i-1].Hour.After(h) {
@@ -131,7 +131,7 @@ func (s *State) addHour(h time.Time, n int64) {
 	s.Hourly[i] = HourPoint{Hour: h, Uploaded: n}
 }
 
-// prune retire l'historique plus vieux que 30 jours avant now et borne les archives.
+// prune removes history older than 30 days before now and bounds the archives.
 func (s *State) prune(now time.Time) {
 	cut := now.UTC().Truncate(time.Hour).AddDate(0, 0, -HistoryDays)
 	i := 0
@@ -153,9 +153,9 @@ func satAdd(a, b int64) int64 {
 	return a + b
 }
 
-// Load lit path. Fichier absent : état vide. Fichier illisible comme JSON :
-// renommé path.corrupt-<date UTC>, avertissement, état vide. Une autre erreur
-// d'E/S est renvoyée.
+// Load reads path. Missing file: empty state. File unreadable as JSON:
+// renamed path.corrupt-<UTC date>, warning, empty state. Any other
+// I/O error is returned.
 func Load(path string, clk clock.Clock, log *slog.Logger) (State, error) {
 	if clk == nil {
 		clk = clock.Real()
@@ -163,7 +163,7 @@ func Load(path string, clk clock.Clock, log *slog.Logger) (State, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	data, err := os.ReadFile(path) //nolint:gosec // chemin issu du layout du dossier de données
+	data, err := os.ReadFile(path) //nolint:gosec // path comes from the data directory layout
 	if errors.Is(err, fs.ErrNotExist) {
 		return newState(), nil
 	}
@@ -174,16 +174,16 @@ func Load(path string, clk clock.Clock, log *slog.Logger) (State, error) {
 	if err := json.Unmarshal(data, &st); err != nil {
 		dest := path + ".corrupt-" + clk.Now().UTC().Format("20060102T150405Z")
 		if rerr := os.Rename(path, dest); rerr != nil {
-			return State{}, fmt.Errorf("store load: %s corrompu (%v) et non déplacé: %w", path, err, rerr)
+			return State{}, fmt.Errorf("store load: %s corrupt (%v) and not moved: %w", path, err, rerr)
 		}
-		log.Warn("state.json corrompu : mis de côté, état vide", "file", dest, "err", err)
+		log.Warn("state.json corrupt: set aside, empty state", "file", dest, "err", err)
 		return newState(), nil
 	}
 	st.sanitize(clk.Now())
 	return st, nil
 }
 
-// Store est l'état en mémoire plus son fichier. Path vide : mémoire seule.
+// Store is the in-memory state plus its file. Empty Path: memory only.
 type Store struct {
 	path string
 	clk  clock.Clock
@@ -192,10 +192,10 @@ type Store struct {
 	st    State
 	dirty bool
 
-	writeMu sync.Mutex // sérialise les écritures disque
+	writeMu sync.Mutex // serializes disk writes
 }
 
-// Open charge path (voir Load) et renvoie le Store. path vide : pas de fichier.
+// Open loads path (see Load) and returns the Store. Empty path: no file.
 func Open(path string, clk clock.Clock, log *slog.Logger) (*Store, error) {
 	if clk == nil {
 		clk = clock.Real()
@@ -211,7 +211,7 @@ func Open(path string, clk clock.Clock, log *slog.Logger) (*Store, error) {
 	return s, nil
 }
 
-// touchLocked renvoie l'entrée de hash (FirstSeen = at si nouvelle), LastSeen à jour.
+// touchLocked returns the entry for hash (FirstSeen = at if new), LastSeen updated.
 func (s *Store) touchLocked(hash string, at time.Time) TorrentState {
 	t, ok := s.st.Torrents[hash]
 	if !ok {
@@ -223,7 +223,7 @@ func (s *Store) touchLocked(hash string, at time.Time) TorrentState {
 	return t
 }
 
-// Touch enregistre le torrent (début de session).
+// Touch records the torrent (session start).
 func (s *Store) Touch(hash string, at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -231,7 +231,7 @@ func (s *Store) Touch(hash string, at time.Time) {
 	s.dirty = true
 }
 
-// AddUpload ajoute delta octets (> 0) au total du torrent et à l'heure UTC de at.
+// AddUpload adds delta bytes (> 0) to the torrent total and to the UTC hour of at.
 func (s *Store) AddUpload(hash string, delta int64, at time.Time) {
 	if delta <= 0 {
 		return
@@ -246,7 +246,7 @@ func (s *Store) AddUpload(hash string, delta int64, at time.Time) {
 	s.dirty = true
 }
 
-// Known indique si le torrent figure dans l'état (déjà vu par le moteur).
+// Known reports whether the torrent is in the state (already seen by the engine).
 func (s *Store) Known(hash string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -254,8 +254,8 @@ func (s *Store) Known(hash string) bool {
 	return ok
 }
 
-// SetProgress enregistre la progression (octets) d'un torrent en téléchargement
-// simulé, sans toucher aux cumuls.
+// SetProgress records the progress (bytes) of a torrent in simulated
+// download, without touching the cumulative totals.
 func (s *Store) SetProgress(hash string, progress int64, at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -266,8 +266,8 @@ func (s *Store) SetProgress(hash string, progress int64, at time.Time) {
 	s.dirty = true
 }
 
-// AddDownload ajoute delta octets (≥ 0) au cumul téléchargé du torrent et fixe
-// sa progression. Sans effet si la progression ne change pas et delta = 0.
+// AddDownload adds delta bytes (≥ 0) to the torrent's downloaded total and sets
+// its progress. No effect if the progress does not change and delta = 0.
 func (s *Store) AddDownload(hash string, delta, progress int64, at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -282,7 +282,7 @@ func (s *Store) AddDownload(hash string, delta, progress int64, at time.Time) {
 	s.dirty = true
 }
 
-// RecordAnnounce compte une annonce réussie.
+// RecordAnnounce counts a successful announce.
 func (s *Store) RecordAnnounce(hash string, at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -292,7 +292,7 @@ func (s *Store) RecordAnnounce(hash string, at time.Time) {
 	s.dirty = true
 }
 
-// RecordFailure compte une annonce échouée.
+// RecordFailure counts a failed announce.
 func (s *Store) RecordFailure(hash string, at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -302,7 +302,7 @@ func (s *Store) RecordFailure(hash string, at time.Time) {
 	s.dirty = true
 }
 
-// AddArchive ajoute une archive (les 500 dernières sont gardées).
+// AddArchive adds an archive (the latest 500 are kept).
 func (s *Store) AddArchive(e ArchiveEntry) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -312,14 +312,14 @@ func (s *Store) AddArchive(e ArchiveEntry) {
 	s.dirty = true
 }
 
-// Torrent renvoie les compteurs cumulés de hash (zéro si inconnu).
+// Torrent returns the cumulative counters of hash (zero if unknown).
 func (s *Store) Torrent(hash string) TorrentState {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.st.Torrents[hash]
 }
 
-// TotalUploaded renvoie la somme des uploads cumulés de tous les torrents.
+// TotalUploaded returns the sum of cumulative uploads of all torrents.
 func (s *Store) TotalUploaded() int64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -330,16 +330,16 @@ func (s *Store) TotalUploaded() int64 {
 	return n
 }
 
-// Snapshot renvoie une copie de l'état.
+// Snapshot returns a copy of the state.
 func (s *Store) Snapshot() State {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.st.clone()
 }
 
-// Flush écrit l'état sur disque s'il a changé depuis la dernière écriture
-// (écriture atomique, sur une copie, hors du verrou de l'état). Sans effet si
-// le chemin est vide.
+// Flush writes the state to disk if it changed since the last write
+// (atomic write, on a copy, outside the state lock). No effect if
+// the path is empty.
 func (s *Store) Flush() error {
 	if s.path == "" {
 		return nil
@@ -365,8 +365,8 @@ func (s *Store) Flush() error {
 	return nil
 }
 
-// Save écrit st atomiquement : fichier temporaire du même dossier, fsync,
-// rename, fsync du dossier. Mode 0600.
+// Save writes st atomically: temporary file in the same directory, fsync,
+// rename, fsync of the directory. Mode 0600.
 func Save(path string, st State) error {
 	data, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
@@ -407,18 +407,18 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) (err error) {
 	if err = os.Rename(tmp, path); err != nil {
 		return err
 	}
-	// Au mieux : certaines plates-formes ne savent pas synchroniser un dossier.
-	if d, derr := os.Open(dir); derr == nil { //nolint:gosec // dossier dérivé du chemin cible
+	// Best effort: some platforms cannot sync a directory.
+	if d, derr := os.Open(dir); derr == nil { //nolint:gosec // directory derived from the target path
 		_ = d.Sync()
 		_ = d.Close()
 	}
 	return nil
 }
 
-// RemoveArchive retire de la liste des archives toutes les entrées de hash
-// (restauration ou suppression définitive) et dit s'il y en avait. Les
-// compteurs cumulés du torrent (Torrents) et l'historique horaire sont gardés :
-// le total global d'upload ne doit pas diminuer.
+// RemoveArchive removes from the archives list every entry for hash
+// (restore or permanent deletion) and reports whether there were any. The
+// torrent's cumulative counters (Torrents) and the hourly history are kept:
+// the global upload total must not decrease.
 func (s *Store) RemoveArchive(hash string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

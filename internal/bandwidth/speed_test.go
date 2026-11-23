@@ -15,25 +15,25 @@ func TestUniformModel(t *testing.T) {
 	t0 := time.Unix(1000, 0)
 	v := m.Next(t0)
 	if v < 100 || v >= 200 {
-		t.Fatalf("hors plage : %d", v)
+		t.Fatalf("out of range: %d", v)
 	}
-	// stable avant l'échéance (défaut 20 min)
+	// stable before the deadline (default 20 min)
 	if got := m.Next(t0.Add(19 * time.Minute)); got != v {
-		t.Fatalf("renouvelé trop tôt : %d != %d", got, v)
+		t.Fatalf("renewed too early: %d != %d", got, v)
 	}
-	// renouvelé à l'échéance : sur beaucoup de tirages on doit voir des valeurs différentes
+	// renewed at the deadline: over many draws we should see different values
 	seen := map[int64]bool{v: true}
 	now := t0
 	for i := 0; i < 50; i++ {
 		now = now.Add(20 * time.Minute)
 		x := m.Next(now)
 		if x < 100 || x >= 200 {
-			t.Fatalf("hors plage : %d", x)
+			t.Fatalf("out of range: %d", x)
 		}
 		seen[x] = true
 	}
 	if len(seen) < 5 {
-		t.Fatalf("pas de renouvellement : %d valeurs distinctes", len(seen))
+		t.Fatalf("no renewal: %d distinct values", len(seen))
 	}
 }
 
@@ -51,7 +51,7 @@ func TestUniformModelConstantAndErrors(t *testing.T) {
 		rng      *rand.Rand
 	}{{-1, 5, rng}, {10, 5, rng}, {1, 5, nil}} {
 		if _, err := NewUniformModel(c.min, c.max, 0, c.rng); err == nil {
-			t.Fatalf("erreur attendue pour %+v", c)
+			t.Fatalf("error expected for %+v", c)
 		}
 	}
 }

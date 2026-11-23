@@ -1,4 +1,4 @@
-// Command seedmirage est un simulateur de seed BitTorrent local.
+// Command seedmirage is a local BitTorrent seed simulator.
 package main
 
 import (
@@ -8,10 +8,10 @@ import (
 	"io"
 	"os"
 	"runtime"
-	_ "time/tzdata" // fuseaux IANA embarqués (~450 Ko) : l'image distroless n'a pas de zoneinfo (planning horaire)
+	_ "time/tzdata" // embedded IANA time zones (~450 KB): the distroless image has no zoneinfo (hourly schedule)
 )
 
-// version est injectée au build : -ldflags "-X main.version=...".
+// version is injected at build time : -ldflags "-X main.version=...".
 var version = "dev"
 
 const (

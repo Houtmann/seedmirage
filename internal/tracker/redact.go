@@ -8,18 +8,18 @@ import (
 
 const redacted = "REDACTED"
 
-// minSecretSegment : longueur à partir de laquelle un segment de chemin
-// alphanumérique est considéré comme une passkey.
+// minSecretSegment: length from which an alphanumeric path segment
+// is considered a passkey.
 const minSecretSegment = 16
 
 var secretParams = map[string]bool{
 	"passkey": true, "pk": true, "key": true, "authkey": true, "torrent_pass": true,
 }
 
-// RedactURL renvoie l'URL sans secret, pour les logs et les erreurs : mot de
-// passe d'userinfo (supprimé), segments de chemin alphanumériques de 16
-// caractères ou plus, valeurs des paramètres passkey, pk, key, authkey et
-// torrent_pass.
+// RedactURL returns the URL without secrets, for logs and errors: userinfo
+// password (removed), alphanumeric path segments of 16
+// characters or more, values of the passkey, pk, key, authkey and
+// torrent_pass parameters.
 func RedactURL(u *url.URL) string {
 	if u == nil {
 		return ""
@@ -71,11 +71,11 @@ var (
 	secretSegRaw = regexp.MustCompile(`/[A-Za-z0-9]{16,}`)
 )
 
-// RedactText masque les secrets d'un texte libre (message d'erreur, ligne de
-// log) : les URL sont réécrites par RedactURL, puis tout paramètre
-// passkey/pk/key/authkey/torrent_pass/token=… et tout segment de chemin
-// alphanumérique de 16 caractères ou plus (« /announce/<clé> », même sans
-// schéma) est remplacé par REDACTED.
+// RedactText masks the secrets of free text (error message, log
+// line): URLs are rewritten by RedactURL, then any
+// passkey/pk/key/authkey/torrent_pass/token=… parameter and any alphanumeric
+// path segment of 16 characters or more ("/announce/<key>", even without a
+// scheme) is replaced by REDACTED.
 func RedactText(s string) string {
 	s = urlInText.ReplaceAllStringFunc(s, func(m string) string {
 		u, err := url.Parse(m)

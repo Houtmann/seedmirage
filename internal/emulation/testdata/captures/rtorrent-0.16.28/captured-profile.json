@@ -5,11 +5,11 @@
   "version": "0.16.25",
   "released": "2026-11-19",
   "source": "capture",
-  "notes": "Profil déduit par `seedmirage capture` de 18 requête(s) HTTP et 3 paquet(s) UDP ; released est la date de la capture, pas celle de la sortie du client. Déductions peu sûres : http, peerId.suffix (voir report.md).",
+  "notes": "Profile deduced by `seedmirage capture` from 18 HTTP request(s) and 3 UDP packet(s); released is the capture date, not the client release date. Uncertain deductions: http, peerId.suffix (see report.md).",
   "references": [
     {
       "url": "https://github.com/rakshasa/rtorrent/releases/tag/v0.16.25",
-      "note": "version du client capturée ; la capture (raw.jsonl) fait foi, le code source reste à citer ligne par ligne"
+      "note": "captured client version; the capture (raw.jsonl) is authoritative, the source code remains to be cited line by line"
     }
   ],
   "peerId": {

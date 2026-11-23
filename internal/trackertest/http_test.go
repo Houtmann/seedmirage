@@ -41,15 +41,15 @@ func TestHTTPRecordsRawQueryFromNetHTTPClient(t *testing.T) {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
 	if string(body) != "d8:completei10e10:incompletei5e8:intervali1800ee" {
-		t.Fatalf("réponse par défaut = %q", body)
+		t.Fatalf("default response = %q", body)
 	}
 	reqs := tr.WaitRequests(1, time.Second)
 	r := reqs[0]
 	if r.RawQuery != rawQuery {
-		t.Fatalf("RawQuery altérée :\n got %q\nwant %q", r.RawQuery, rawQuery)
+		t.Fatalf("RawQuery altered:\n got %q\nwant %q", r.RawQuery, rawQuery)
 	}
 	if r.Method != "GET" || r.Path != "/announce" || r.Proto != "HTTP/1.1" {
-		t.Fatalf("requête = %+v", r)
+		t.Fatalf("request = %+v", r)
 	}
 	if r.HeaderValue("user-agent") != "qBittorrent/5.3.0" {
 		t.Fatalf("User-Agent = %q", r.HeaderValue("user-agent"))
@@ -72,17 +72,17 @@ func TestHTTPHeaderOrderPreserved(t *testing.T) {
 	if _, err := io.WriteString(c, raw); err != nil {
 		t.Fatal(err)
 	}
-	reply, err := io.ReadAll(c) // Connection: close => le tracker ferme
+	reply, err := io.ReadAll(c) // Connection: close => the tracker closes
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(string(reply), "HTTP/1.1 200 OK\r\n") {
-		t.Fatalf("réponse = %q", reply)
+		t.Fatalf("response = %q", reply)
 	}
 	r := tr.WaitRequests(1, time.Second)[0]
 	want := []string{"Zeta", "Host", "accept-encoding", "Alpha", "Connection"}
 	if got := r.HeaderNames(); !reflect.DeepEqual(got, want) {
-		t.Fatalf("ordre des en-têtes = %v, want %v", got, want)
+		t.Fatalf("header order = %v, want %v", got, want)
 	}
 	if r.RawQuery != "a=%2f&b=%ZZ" {
 		t.Fatalf("RawQuery = %q", r.RawQuery)
@@ -119,7 +119,7 @@ func TestHTTPScriptedResponses(t *testing.T) {
 		t.Fatalf("ok = %q", body)
 	}
 	if n := len(tr.Requests()); n != 3 {
-		t.Fatalf("requêtes = %d", n)
+		t.Fatalf("requests = %d", n)
 	}
 }
 
@@ -130,13 +130,13 @@ func TestHTTPTimeoutAndCloseJoinsGoroutines(t *testing.T) {
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, tr.AnnounceURL(), nil)
 	if _, err := http.DefaultClient.Do(req); err == nil {
-		t.Fatal("une erreur de timeout est attendue")
+		t.Fatal("a timeout error is expected")
 	}
 	tr.WaitRequests(1, time.Second)
-	tr.Close() // ne doit pas se bloquer malgré la requête suspendue
+	tr.Close() // must not block despite the suspended request
 	tr.Close() // idempotent
 	if _, err := net.Dial("tcp", tr.Addr()); err == nil {
-		t.Fatal("le listener devrait être fermé")
+		t.Fatal("the listener should be closed")
 	}
 }
 
@@ -144,11 +144,11 @@ func TestHTTPRequestsIsACopy(t *testing.T) {
 	tr := NewHTTP(t)
 	get(t, tr.AnnounceURL()+"?x=1", map[string]string{"X-A": "b"})
 	a := tr.Requests()
-	a[0].RawQuery = "modifié"
-	a[0].Headers[0].Name = "modifié"
+	a[0].RawQuery = "modified"
+	a[0].Headers[0].Name = "modified"
 	b := tr.Requests()
-	if b[0].RawQuery != "x=1" || b[0].Headers[0].Name == "modifié" {
-		t.Fatalf("Requests() n'est pas une copie : %+v", b[0])
+	if b[0].RawQuery != "x=1" || b[0].Headers[0].Name == "modified" {
+		t.Fatalf("Requests() is not a copy: %+v", b[0])
 	}
 }
 
@@ -172,6 +172,6 @@ func TestHTTPKeepAliveMultipleRequests(t *testing.T) {
 		get(t, tr.AnnounceURL(), nil)
 	}
 	if n := len(tr.WaitRequests(3, time.Second)); n != 3 {
-		t.Fatalf("requêtes = %d", n)
+		t.Fatalf("requests = %d", n)
 	}
 }

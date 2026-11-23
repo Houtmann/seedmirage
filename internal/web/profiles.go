@@ -236,7 +236,7 @@ func (h *profilesHandlers) importProfile(w http.ResponseWriter, r *http.Request)
 	case errors.Is(err, engine.ErrProfileExists):
 		refuse(http.StatusUnprocessableEntity, i18n.T(lang, "profiles.err.exists"))
 	case err != nil:
-		refuse(http.StatusUnprocessableEntity, strings.TrimPrefix(sanitizeError(err.Error()), "engine: profil invalide: "))
+		refuse(http.StatusUnprocessableEntity, strings.TrimPrefix(sanitizeError(err.Error()), "engine: invalid profile: "))
 	default:
 		h.write(w, lang, http.StatusOK, "profileslist", h.view(""), []toastView{{Kind: "info", Text: i18n.T(lang, "toast.importDone", name)}})
 	}

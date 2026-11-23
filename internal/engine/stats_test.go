@@ -27,14 +27,14 @@ func TestTopTorrents(t *testing.T) {
 	for _, g := range got {
 		names = append(names, g.Name)
 	}
-	if want := []string{"old", "p", "a"}; !reflect.DeepEqual(names, want) { // égalité 50/50 : par nom
+	if want := []string{"old", "p", "a"}; !reflect.DeepEqual(names, want) { // 50/50 tie: by name
 		t.Errorf("top 3 = %v, want %v", names, want)
 	}
 	if got[0].Status != StatusArchived || got[1].Status != StatusPending {
 		t.Errorf("status = %+v", got)
 	}
 	all := topTorrents(l, 10)
-	if len(all) != 4 { // le torrent sans upload est exclu
+	if len(all) != 4 { // the torrent without upload is excluded
 		t.Errorf("len = %d, want 4", len(all))
 	}
 
@@ -78,8 +78,8 @@ func TestTrackerStatRateAndHost(t *testing.T) {
 	for in, want := range map[string]string{
 		"http://tracker.example:6969/announce/xxx": "tracker.example",
 		"udp://[::1]:80/announce":                  "::1",
-		"":                                         "inconnu",
-		"%zz":                                      "inconnu",
+		"":                                         "unknown",
+		"%zz":                                      "unknown",
 	} {
 		if got := trackerHost(in); got != want {
 			t.Errorf("trackerHost(%q) = %q, want %q", in, got, want)
@@ -96,8 +96,8 @@ func TestSpeedRing(t *testing.T) {
 	var r speedRing
 	t0 := time.Unix(1_000_000, 0)
 	r.add(t0, 1)
-	r.add(t0.Add(time.Second), 2)           // trop tôt : ignoré
-	r.add(t0.Add(4999*time.Millisecond), 3) // idem
+	r.add(t0.Add(time.Second), 2)           // too early: ignored
+	r.add(t0.Add(4999*time.Millisecond), 3) // same
 	if len(r.pts) != 1 {
 		t.Fatalf("len = %d, want 1", len(r.pts))
 	}
@@ -115,7 +115,7 @@ func TestSpeedRing(t *testing.T) {
 func TestEngineSampleSpeedUsesClock(t *testing.T) {
 	h := newHarness(t, nil)
 	h.eng.sampleSpeed(10)
-	h.eng.sampleSpeed(20) // même instant : ignoré
+	h.eng.sampleSpeed(20) // same instant: ignored
 	h.clk.Advance(SpeedSampleEvery)
 	h.eng.sampleSpeed(30)
 	got := h.eng.SpeedHistory()

@@ -142,8 +142,8 @@ func selectField(name string, opts []optionView, get func(*config.Config) *strin
 // are the multipliers reached at 00h, 01h ... 23h (0 = silent, 2 = twice the
 // speed of the model), interpolated linearly in between.
 //   - constant: 1 all day.
-//   - soirée: quiet night (0,3), low daytime (0,6-0,8), evening peak 19h-22h (1,6).
-//   - bureau: machine on at the office: low outside 8h-18h, two peaks 10h-12h and 14h-17h (1,4).
+//   - evening: quiet night (0,3), low daytime (0,6-0,8), evening peak 19h-22h (1,6).
+//   - office: machine on at the office: low outside 8h-18h, two peaks 10h-12h and 14h-17h (1,4).
 func schedulePresets(lang i18n.Lang) []presetView {
 	return []presetView{
 		{i18n.T(lang, "settings.preset.constant"), "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1"},

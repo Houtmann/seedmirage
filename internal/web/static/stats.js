@@ -7,13 +7,13 @@
   }
   var WINDOW = 600; // secondes de l'historique de vitesse
   var HEIGHT = 220;
-  // Unités, séparateur décimal et libellés rendus par le serveur (data-*) dans la langue de la page.
+  // Units, decimal separator and labels rendered by the server (data-*) in the page language.
   var UNITS = (root.getAttribute("data-units") || "B,KiB,MiB,GiB,TiB").split(",");
   var DECIMAL = root.getAttribute("data-decimal") || ".";
   var LABEL_UPLOAD = root.getAttribute("data-label-upload") || "Upload";
   var LABEL_SPEED = root.getAttribute("data-label-speed") || "Speed";
   var charts = { hours: null, speed: null };
-  var last = null; // dernières données reçues
+  var last = null; // last data received
   var range = "24h";
 
   function fmtBytes(v) {
@@ -31,7 +31,7 @@
     return s + " " + units[i];
   }
 
-  // Couleurs : variables daisyUI du thème courant (clair ou sombre), résolues par le navigateur.
+  // Colors: daisyUI variables of the current theme (light or dark), resolved by the browser.
   function color(name, fallback) {
     var probe = document.createElement("span");
     probe.style.color = "var(" + name + ", " + fallback + ")";
@@ -59,7 +59,7 @@
     return [
       Object.assign({}, common, {
         space: 90,
-        // Dates et heures dans la langue de la page (<html lang>), pas dans celle d'uPlot.
+        // Dates and times in the page language (<html lang>), not uPlot's.
         values: function (u, splits, axisIdx, foundSpace, foundIncr) {
           var opts = { hour: "2-digit", minute: "2-digit" };
           if (foundIncr >= 86400) {
@@ -167,7 +167,7 @@
       });
   }
 
-  // Point de vitesse envoyé par SSE (« secondes,octets/s »), au plus un toutes les 5 s.
+  // Speed point sent over SSE ("seconds,bytes/s"), at most one every 5 s.
   document.addEventListener("htmx:sseMessage", function (ev) {
     var m = ev.detail;
     if (!last || !m || m.type !== "speed.point" || typeof m.data !== "string") {
@@ -206,7 +206,7 @@
     });
   });
 
-  // Largeur : suit le conteneur ; thème : couleurs relues au changement.
+  // Width: follows the container; theme: colors re-read on change.
   var rt;
   window.addEventListener("resize", function () {
     clearTimeout(rt);

@@ -18,17 +18,17 @@ import (
 	"seedmirage/internal/releases"
 )
 
-// Erreurs de la gestion des profils (page « Profils »).
+// Errors of profile management ("Profiles" page).
 var (
-	// ErrProfileUnknown : aucun profil de ce nom.
-	ErrProfileUnknown = errors.New("engine: profil inconnu")
-	// ErrProfileExists : un fichier clients/<nom>.json existe déjà.
-	ErrProfileExists = errors.New("engine: ce profil existe déjà")
-	// ErrProfileInvalid : le profil importé est refusé (le message liste les constats).
-	ErrProfileInvalid = errors.New("engine: profil invalide")
+	// ErrProfileUnknown: no profile with this name.
+	ErrProfileUnknown = errors.New("engine: unknown profile")
+	// ErrProfileExists: a clients/<name>.json file already exists.
+	ErrProfileExists = errors.New("engine: this profile already exists")
+	// ErrProfileInvalid: the imported profile is rejected (the message lists the findings).
+	ErrProfileInvalid = errors.New("engine: invalid profile")
 )
 
-// MaxProfileSize borne la taille d'un profil importé.
+// MaxProfileSize bounds the size of an imported profile.
 const MaxProfileSize = 1 << 20
 
 var profileNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
@@ -37,18 +37,18 @@ func validProfileName(name string) bool {
 	return profileNameRe.MatchString(name) && !strings.Contains(name, "..") && len(name) <= 100
 }
 
-// ReleaseChecker interroge les versions publiées des clients (releases.Checker).
+// ReleaseChecker queries the published client versions (releases.Checker).
 type ReleaseChecker interface {
 	Check(ctx context.Context, embedded []releases.Embedded) ([]releases.Outdated, error)
 }
 
-// ProfileJSON renvoie le JSON d'un profil : clients/<nom>.json, sinon l'embarqué.
+// ProfileJSON returns the JSON of a profile: clients/<name>.json, otherwise the embedded one.
 func (e *Engine) ProfileJSON(name string) ([]byte, error) {
 	if !validProfileName(name) {
 		return nil, ErrProfileUnknown
 	}
 	if e.clientsDir != "" {
-		if data, err := os.ReadFile(filepath.Join(e.clientsDir, name+".json")); err == nil { //nolint:gosec // nom validé
+		if data, err := os.ReadFile(filepath.Join(e.clientsDir, name+".json")); err == nil { //nolint:gosec // validated name
 			return data, nil
 		}
 	}
@@ -59,23 +59,23 @@ func (e *Engine) ProfileJSON(name string) ([]byte, error) {
 	return data, nil
 }
 
-// PreviewHeader est une ligne d'en-tête de l'aperçu.
+// PreviewHeader is a header line of the preview.
 type PreviewHeader struct{ Name, Value string }
 
-// ProfilePreview est la requête « started » d'un torrent fictif.
+// ProfilePreview is the "started" request of a fictitious torrent.
 type ProfilePreview struct {
 	RequestLine string
 	Headers     []PreviewHeader
 }
 
-// URL d'exemple de l'aperçu (sans passkey).
+// Example URL of the preview (without passkey).
 const (
 	previewHost = "tracker.example.org"
 	previewPath = "/announce"
 )
 
-// ProfilePreview construit, par BuildAnnounce uniquement, l'annonce « started »
-// d'un torrent fictif (graine fixe : la sortie est stable).
+// ProfilePreview builds, through BuildAnnounce only, the "started" announce
+// of a fictitious torrent (fixed seed: the output is stable).
 func (e *Engine) ProfilePreview(name string) (ProfilePreview, error) {
 	if !validProfileName(name) {
 		return ProfilePreview{}, ErrProfileUnknown
@@ -85,9 +85,9 @@ func (e *Engine) ProfilePreview(name string) (ProfilePreview, error) {
 		return ProfilePreview{}, ErrProfileUnknown
 	}
 	clk := clock.NewFake(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	em, err := emulation.New(p, clk, rand.New(rand.NewPCG(1, 2)), emulation.Options{}) //nolint:gosec // graine fixe : aperçu stable
+	em, err := emulation.New(p, clk, rand.New(rand.NewPCG(1, 2)), emulation.Options{}) //nolint:gosec // fixed seed: stable preview
 	if err != nil {
-		return ProfilePreview{}, fmt.Errorf("aperçu %s: %w", p.Name, err)
+		return ProfilePreview{}, fmt.Errorf("preview %s: %w", p.Name, err)
 	}
 	var hash [20]byte
 	for i := range byte(len(hash)) {
@@ -98,7 +98,7 @@ func (e *Engine) ProfilePreview(name string) (ProfilePreview, error) {
 		PublicIP: netip.Addr{}, Private: true,
 	})
 	if err != nil {
-		return ProfilePreview{}, fmt.Errorf("aperçu %s: %w", p.Name, err)
+		return ProfilePreview{}, fmt.Errorf("preview %s: %w", p.Name, err)
 	}
 	out := ProfilePreview{RequestLine: "GET " + previewPath + "?" + a.RawQuery + " HTTP/1.1"}
 	hostDone := false
@@ -116,15 +116,15 @@ func (e *Engine) ProfilePreview(name string) (ProfilePreview, error) {
 	return out, nil
 }
 
-// ImportProfile valide (Lint) un profil JSON et l'écrit dans clients/ sans
-// jamais écraser un fichier existant. Renvoie le nom du profil. Le manifeste
-// clients/.embedded.json n'est pas touché.
+// ImportProfile validates (Lint) a JSON profile and writes it to clients/ without
+// ever overwriting an existing file. Returns the profile name. The manifest
+// clients/.embedded.json is not touched.
 func (e *Engine) ImportProfile(data []byte) (string, error) {
 	if e.clientsDir == "" {
-		return "", errors.New("engine: dossier clients/ inconnu")
+		return "", errors.New("engine: clients/ directory unknown")
 	}
 	if len(data) > MaxProfileSize {
-		return "", fmt.Errorf("%w: fichier trop gros (1 Mo max)", ErrProfileInvalid)
+		return "", fmt.Errorf("%w: file too large (1 MB max)", ErrProfileInvalid)
 	}
 	if fs := emulation.LintData(data); emulation.HasError(fs) {
 		var msgs []string
@@ -133,14 +133,14 @@ func (e *Engine) ImportProfile(data []byte) (string, error) {
 				msgs = append(msgs, f.Message)
 			}
 		}
-		return "", fmt.Errorf("%w: %s", ErrProfileInvalid, strings.Join(msgs, " ; "))
+		return "", fmt.Errorf("%w: %s", ErrProfileInvalid, strings.Join(msgs, "; "))
 	}
 	p, err := emulation.Parse(data)
 	if err != nil {
 		return "", fmt.Errorf("%w: %s", ErrProfileInvalid, err)
 	}
 	if !validProfileName(p.Name) {
-		return "", fmt.Errorf("%w: nom %q refusé (lettres, chiffres, « . », « _ », « - »)", ErrProfileInvalid, p.Name)
+		return "", fmt.Errorf("%w: name %q rejected (letters, digits, \".\", \"_\", \"-\")", ErrProfileInvalid, p.Name)
 	}
 	dest := filepath.Join(e.clientsDir, p.Name+".json")
 	if _, err := os.Stat(dest); err == nil {
@@ -148,38 +148,38 @@ func (e *Engine) ImportProfile(data []byte) (string, error) {
 	}
 	tmp, err := os.CreateTemp(e.clientsDir, ".import-*")
 	if err != nil {
-		return "", fmt.Errorf("import profil: %w", err)
+		return "", fmt.Errorf("profile import: %w", err)
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
 	if _, err := tmp.Write(data); err != nil {
 		_ = tmp.Close()
-		return "", fmt.Errorf("import profil: %w", err)
+		return "", fmt.Errorf("profile import: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
-		return "", fmt.Errorf("import profil: %w", err)
+		return "", fmt.Errorf("profile import: %w", err)
 	}
-	// Link refuse d'écraser : pas de fenêtre entre le test et l'écriture.
+	// Link refuses to overwrite: no window between the test and the write.
 	if err := os.Link(tmp.Name(), dest); err != nil {
 		if errors.Is(err, os.ErrExist) {
 			return "", ErrProfileExists
 		}
-		return "", fmt.Errorf("import profil: %w", err)
+		return "", fmt.Errorf("profile import: %w", err)
 	}
 	e.bus.Publish(events.Event{Type: events.ConfigChanged})
 	return p.Name, nil
 }
 
-// ReleaseNotice : une famille dont la dernière version stable n'a pas de profil.
+// ReleaseNotice is a family whose latest stable version has no profile.
 type ReleaseNotice struct {
 	Family   string
 	Latest   string
-	Embedded string // version la plus récente disponible en profil ("" : aucune)
+	Embedded string // most recent version available as a profile ("" : none)
 	Source   string
 }
 
-// CheckReleases dit quelles familles ont une version stable sans profil.
-// À la demande seulement : c'est un appel réseau. Les familles interrogées
-// avec succès sont rendues même si une autre a échoué (erreur jointe).
+// CheckReleases says which families have a stable version without a profile.
+// On demand only: it is a network call. Families queried
+// successfully are returned even if another failed (joined error).
 func (e *Engine) CheckReleases(ctx context.Context) ([]ReleaseNotice, error) {
 	e.relMu.Lock()
 	if e.rel == nil {

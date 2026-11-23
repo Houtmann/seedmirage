@@ -12,18 +12,18 @@ import (
 //go:embed profiles/*.json
 var embedded embed.FS
 
-// embeddedEntry associe un nom de profil embarqué à sa famille et sa version.
+// embeddedEntry associates an embedded profile name with its family and version.
 type embeddedEntry struct {
 	name, family, version string
 }
 
-// embeddedSorted renvoie les profils embarqués triés par famille puis par
-// version sémantique croissante. La famille et la version viennent du profil
-// lui-même (lu et validé), pas du nom du fichier.
+// embeddedSorted returns the embedded profiles sorted by family then by
+// ascending semantic version. The family and version come from the profile
+// itself (read and validated), not from the file name.
 func embeddedSorted() ([]embeddedEntry, error) {
 	ents, err := fs.ReadDir(embedded, "profiles")
 	if err != nil {
-		return nil, fmt.Errorf("profils embarqués: %w", err)
+		return nil, fmt.Errorf("embedded profiles: %w", err)
 	}
 	out := make([]embeddedEntry, 0, len(ents))
 	for _, e := range ents {
@@ -43,9 +43,9 @@ func embeddedSorted() ([]embeddedEntry, error) {
 	return out, nil
 }
 
-// EmbeddedNames renvoie les noms des profils embarqués, triés par famille puis
-// par version sémantique (« 4.10.0 » après « 4.9.0 »). En cas d'erreur de
-// lecture (impossible tant que les tests passent), la liste est vide.
+// EmbeddedNames returns the names of the embedded profiles, sorted by family then
+// by semantic version ("4.10.0" after "4.9.0"). On a read error
+// (impossible as long as the tests pass), the list is empty.
 func EmbeddedNames() []string {
 	ents, err := embeddedSorted()
 	if err != nil {
@@ -58,8 +58,8 @@ func EmbeddedNames() []string {
 	return names
 }
 
-// LatestEmbedded renvoie le nom du profil embarqué le plus récent (version
-// sémantique la plus haute) d'une famille.
+// LatestEmbedded returns the name of the most recent embedded profile (highest
+// semantic version) of a family.
 func LatestEmbedded(family string) (string, error) {
 	ents, err := embeddedSorted()
 	if err != nil {
@@ -70,20 +70,20 @@ func LatestEmbedded(family string) (string, error) {
 			return ents[i].name, nil
 		}
 	}
-	return "", fmt.Errorf("aucun profil embarqué pour la famille %q", family)
+	return "", fmt.Errorf("no embedded profile for family %q", family)
 }
 
-// EmbeddedData renvoie le contenu JSON brut d'un profil embarqué (pour
-// l'installer tel quel dans le dossier clients/).
+// EmbeddedData returns the raw JSON content of an embedded profile (to
+// install it as is in the clients/ folder).
 func EmbeddedData(name string) ([]byte, error) {
 	data, err := embedded.ReadFile("profiles/" + name + ".json")
 	if err != nil {
-		return nil, fmt.Errorf("profil embarqué %q: %w", name, err)
+		return nil, fmt.Errorf("embedded profile %q: %w", name, err)
 	}
 	return data, nil
 }
 
-// LoadEmbedded charge et valide un profil embarqué (ex. "qbittorrent-5.3.0").
+// LoadEmbedded loads and validates an embedded profile (e.g. "qbittorrent-5.3.0").
 func LoadEmbedded(name string) (*Profile, error) {
 	data, err := EmbeddedData(name)
 	if err != nil {
@@ -94,17 +94,17 @@ func LoadEmbedded(name string) (*Profile, error) {
 		return nil, err
 	}
 	if p.Name != name {
-		return nil, fmt.Errorf("profil embarqué %q: name %q différent du fichier", name, p.Name)
+		return nil, fmt.Errorf("embedded profile %q: name %q differs from the file", name, p.Name)
 	}
 	return p, nil
 }
 
-// CompareVersions compare deux versions pointées (« 4.9.0 », « 3.00 »,
-// « 0.16.28 ») composante par composante, numériquement : « 4.10.0 » > « 4.9.0 »
-// et « 3.00 » == « 3.0 ». Une composante numérique est inférieure à une
-// composante non numérique ; deux composantes non numériques se comparent
-// comme du texte ; une version plus courte est complétée par des zéros.
-// Renvoie -1, 0 ou 1.
+// CompareVersions compares two dotted versions ("4.9.0", "3.00",
+// "0.16.28") component by component, numerically: "4.10.0" > "4.9.0"
+// and "3.00" == "3.0". A numeric component is lower than a
+// non-numeric one; two non-numeric components are compared
+// as text; a shorter version is padded with zeros.
+// Returns -1, 0 or 1.
 func CompareVersions(a, b string) int {
 	as, bs := strings.Split(a, "."), strings.Split(b, ".")
 	for i := range max(len(as), len(bs)) {

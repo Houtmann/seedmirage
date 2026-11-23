@@ -1,6 +1,6 @@
-// Package trackertest fournit un tracker HTTP factice pour les tests (et le mode capture).
-// Il lit les requêtes sur un listener TCP maison afin de conserver les lignes
-// brutes : ordre des en-têtes, query exacte (octets %xx intacts).
+// Package trackertest provides a fake HTTP tracker for tests (and capture mode).
+// It reads requests on a custom TCP listener in order to keep the raw
+// lines: header order, exact query (%xx bytes intact).
 package trackertest
 
 import (
@@ -19,36 +19,36 @@ import (
 
 const maxHeaderLines = 100
 
-// TB est le sous-ensemble de testing.TB utilisé par les trackers factices :
-// *testing.T et *testing.B le satisfont, et le mode capture (hors tests) peut
-// fournir sa propre implémentation sans importer « testing ».
+// TB is the subset of testing.TB used by the fake trackers:
+// *testing.T and *testing.B satisfy it, and capture mode (outside tests) can
+// provide its own implementation without importing "testing".
 type TB interface {
 	Helper()
 	Fatalf(format string, args ...any)
 	Cleanup(func())
 }
 
-// Header est un en-tête tel que reçu (nom et valeur bruts).
+// Header is a header as received (raw name and value).
 type Header struct {
 	Name  string
 	Value string
 }
 
-// Request est une requête reçue, sans aucune normalisation.
+// Request is a received request, without any normalization.
 type Request struct {
 	Method   string
-	RawURI   string // cible de la requête telle qu'envoyée (chemin + ?query)
+	RawURI   string // request target as sent (path + ?query)
 	Path     string
-	RawQuery string // sans le '?', octets %xx conservés
+	RawQuery string // without the '?', %xx bytes preserved
 	Proto    string
-	Headers  []Header // dans l'ordre de réception
-	// Lines : request line puis lignes d'en-tête brutes, sans CRLF.
+	Headers  []Header // in order of reception
+	// Lines: request line then raw header lines, without CRLF.
 	Lines      []string
 	Body       []byte
 	RemoteAddr string
 }
 
-// HeaderValue renvoie la première valeur de l'en-tête name (insensible à la casse).
+// HeaderValue returns the first value of the header name (case-insensitive).
 func (r Request) HeaderValue(name string) string {
 	for _, h := range r.Headers {
 		if strings.EqualFold(h.Name, name) {
@@ -58,7 +58,7 @@ func (r Request) HeaderValue(name string) string {
 	return ""
 }
 
-// HeaderNames renvoie les noms d'en-têtes dans l'ordre reçu.
+// HeaderNames returns the header names in received order.
 func (r Request) HeaderNames() []string {
 	names := make([]string, len(r.Headers))
 	for i, h := range r.Headers {
@@ -67,47 +67,47 @@ func (r Request) HeaderNames() []string {
 	return names
 }
 
-// Response décrit la réponse à envoyer.
+// Response describes the response to send.
 type Response struct {
 	Status  int      // 0 = 200
-	Headers []Header // en-têtes supplémentaires
+	Headers []Header // additional headers
 	Body    []byte
-	// DeclaredLength : valeur de Content-Length si elle doit différer de len(Body)
-	// (corps tronqué) ; 0 = len(Body).
+	// DeclaredLength: value of Content-Length if it must differ from len(Body)
+	// (truncated body); 0 = len(Body).
 	DeclaredLength int
-	// Hang : ne jamais répondre (simule un timeout) ; la connexion est fermée à l'arrêt du tracker.
+	// Hang: never respond (simulates a timeout); the connection is closed when the tracker stops.
 	Hang bool
-	// Close : fermer la connexion sans répondre.
+	// Close: close the connection without responding.
 	Close bool
 }
 
-// OK renvoie une réponse bencodée standard.
+// OK returns a standard bencoded response.
 func OK(interval, complete, incomplete int) Response {
 	return Response{Body: fmt.Appendf(nil, "d8:completei%de10:incompletei%de8:intervali%dee", complete, incomplete, interval)}
 }
 
-// Failure renvoie une réponse HTTP 200 portant un "failure reason".
+// Failure returns an HTTP 200 response carrying a "failure reason".
 func Failure(reason string) Response {
 	return Response{Body: fmt.Appendf(nil, "d14:failure reason%d:%se", len(reason), reason)}
 }
 
-// ServerError renvoie un HTTP 500.
+// ServerError returns an HTTP 500.
 func ServerError() Response {
 	return Response{Status: http.StatusInternalServerError, Body: []byte("internal error")}
 }
 
-// Timeout renvoie une réponse qui ne vient jamais.
+// Timeout returns a response that never comes.
 func Timeout() Response { return Response{Hang: true} }
 
-// HTTPTracker est un tracker HTTP factice.
+// HTTPTracker is a fake HTTP tracker.
 type HTTPTracker struct {
-	t  TB // nil hors tests (ListenHTTP) : seul WaitRequests s'en sert
+	t  TB // nil outside tests (ListenHTTP): only WaitRequests uses it
 	ln net.Listener
 
 	mu      sync.Mutex
 	reqs    []Request
 	handler func(Request) Response
-	changed chan struct{} // fermé et remplacé à chaque requête reçue
+	changed chan struct{} // closed and replaced on each received request
 	conns   map[net.Conn]struct{}
 	closed  bool
 
@@ -115,7 +115,7 @@ type HTTPTracker struct {
 	wg   sync.WaitGroup
 }
 
-// NewHTTP démarre un tracker sur 127.0.0.1 (port libre) arrêté par t.Cleanup.
+// NewHTTP starts a tracker on 127.0.0.1 (free port) stopped by t.Cleanup.
 func NewHTTP(t TB) *HTTPTracker {
 	t.Helper()
 	h, err := ListenHTTP("127.0.0.1:0")
@@ -128,8 +128,8 @@ func NewHTTP(t TB) *HTTPTracker {
 	return h
 }
 
-// ListenHTTP démarre un tracker sur addr (mode capture, hors tests) ; l'appelant
-// doit appeler Close. Le tracker répond par défaut interval=1800.
+// ListenHTTP starts a tracker on addr (capture mode, outside tests); the caller
+// must call Close. The tracker answers interval=1800 by default.
 func ListenHTTP(addr string) (*HTTPTracker, error) {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -147,7 +147,7 @@ func ListenHTTP(addr string) (*HTTPTracker, error) {
 	return h, nil
 }
 
-// Close arrête le tracker et attend toutes ses goroutines. Idempotent.
+// Close stops the tracker and waits for all its goroutines. Idempotent.
 func (h *HTTPTracker) Close() {
 	h.mu.Lock()
 	if h.closed {
@@ -164,20 +164,20 @@ func (h *HTTPTracker) Close() {
 	h.wg.Wait()
 }
 
-// Addr renvoie "127.0.0.1:port".
+// Addr returns "127.0.0.1:port".
 func (h *HTTPTracker) Addr() string { return h.ln.Addr().String() }
 
-// AnnounceURL renvoie l'URL d'annonce, sans query.
+// AnnounceURL returns the announce URL, without query.
 func (h *HTTPTracker) AnnounceURL() string { return "http://" + h.Addr() + "/announce" }
 
-// Respond remplace le générateur de réponses (défaut : interval=1800, complete=10, incomplete=5).
+// Respond replaces the response generator (default: interval=1800, complete=10, incomplete=5).
 func (h *HTTPTracker) Respond(fn func(Request) Response) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.handler = fn
 }
 
-// Requests renvoie une copie des requêtes reçues, dans l'ordre d'arrivée.
+// Requests returns a copy of the received requests, in order of arrival.
 func (h *HTTPTracker) Requests() []Request {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -188,8 +188,8 @@ func (h *HTTPTracker) Requests() []Request {
 	return out
 }
 
-// WaitRequests attend d'avoir reçu au moins n requêtes ; échoue le test au bout de timeout.
-// À appeler depuis la goroutine du test.
+// WaitRequests waits until at least n requests have been received; fails the test after timeout.
+// To be called from the test goroutine.
 func (h *HTTPTracker) WaitRequests(n int, timeout time.Duration) []Request {
 	h.t.Helper()
 	deadline := time.NewTimer(timeout)
@@ -204,7 +204,7 @@ func (h *HTTPTracker) WaitRequests(n int, timeout time.Duration) []Request {
 		select {
 		case <-ch:
 		case <-deadline.C:
-			h.t.Fatalf("trackertest: %d requête(s) reçue(s) sur %d attendues après %v", count, n, timeout)
+			h.t.Fatalf("trackertest: %d request(s) received out of %d expected after %v", count, n, timeout)
 			return nil
 		}
 	}
@@ -277,7 +277,7 @@ func (h *HTTPTracker) serve(c net.Conn) {
 	}
 }
 
-// readRequest lit une requête en conservant les lignes brutes.
+// readRequest reads a request while keeping the raw lines.
 func readRequest(br *bufio.Reader) (Request, error) {
 	tp := textproto.NewReader(br)
 	line, err := tp.ReadLine()
@@ -286,7 +286,7 @@ func readRequest(br *bufio.Reader) (Request, error) {
 	}
 	parts := strings.SplitN(line, " ", 3)
 	if len(parts) != 3 {
-		return Request{}, fmt.Errorf("request line invalide %q", line)
+		return Request{}, fmt.Errorf("invalid request line %q", line)
 	}
 	req := Request{Method: parts[0], RawURI: parts[1], Proto: parts[2], Lines: []string{line}}
 	req.Path, req.RawQuery, _ = strings.Cut(req.RawURI, "?")
@@ -299,19 +299,19 @@ func readRequest(br *bufio.Reader) (Request, error) {
 			break
 		}
 		if len(req.Headers) >= maxHeaderLines {
-			return Request{}, errors.New("trop d'en-têtes")
+			return Request{}, errors.New("too many headers")
 		}
 		req.Lines = append(req.Lines, l)
 		name, value, ok := strings.Cut(l, ":")
 		if !ok {
-			return Request{}, fmt.Errorf("en-tête invalide %q", l)
+			return Request{}, fmt.Errorf("invalid header %q", l)
 		}
 		req.Headers = append(req.Headers, Header{Name: name, Value: strings.TrimSpace(value)})
 	}
 	if cl := req.HeaderValue("Content-Length"); cl != "" {
 		n, err := strconv.ParseInt(cl, 10, 64)
 		if err != nil || n < 0 || n > 1<<20 {
-			return Request{}, fmt.Errorf("Content-Length invalide %q", cl)
+			return Request{}, fmt.Errorf("invalid Content-Length %q", cl)
 		}
 		req.Body = make([]byte, n)
 		if _, err := io.ReadFull(br, req.Body); err != nil {

@@ -36,10 +36,10 @@ func mustURL(t *testing.T, s string) *url.URL {
 	return u
 }
 
-// goldenAnnounce relit un golden (query + en-têtes) comme un Announce.
+// goldenAnnounce reads a golden (query + headers) back as an Announce.
 func goldenAnnounce(t *testing.T, name string) emulation.Announce {
 	t.Helper()
-	b, err := os.ReadFile("../emulation/testdata/golden/" + name + ".txt") //nolint:gosec // chemin construit par le test
+	b, err := os.ReadFile("../emulation/testdata/golden/" + name + ".txt") //nolint:gosec // path built by the test
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func goldenAnnounce(t *testing.T, name string) emulation.Announce {
 		}
 	}
 	if a.RawQuery == "" || len(a.Headers) == 0 {
-		t.Fatal("golden vide")
+		t.Fatal("empty golden")
 	}
 	return a
 }
@@ -73,18 +73,18 @@ func TestAnnounceBytesMatchGolden(t *testing.T) {
 			}
 			got := tr.Requests()
 			if len(got) != 1 {
-				t.Fatalf("%d requêtes", len(got))
+				t.Fatalf("%d requests", len(got))
 			}
 			want := []string{"GET /announce?" + a.RawQuery + " HTTP/1.1", "Host: " + tr.Addr()}
 			for _, h := range a.Headers {
 				want = append(want, h.Name+": "+h.Value)
 			}
 			if g, w := strings.Join(got[0].Lines, "\r\n"), strings.Join(want, "\r\n"); g != w {
-				t.Errorf("requête différente\n--- attendu\n%q\n--- obtenu\n%q", w, g)
+				t.Errorf("different request\n--- expected\n%q\n--- got\n%q", w, g)
 			}
 			for _, l := range got[0].Lines {
 				if strings.HasPrefix(l, "User-Agent: Go-http-client") {
-					t.Error("User-Agent Go ajouté")
+					t.Error("Go User-Agent added")
 				}
 			}
 		})
@@ -96,7 +96,7 @@ func TestAnnounceWithEmulator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e, err := emulation.New(p, clock.NewFake(time.Unix(1_700_000_000, 0)), rand.New(rand.NewPCG(1, 2)), emulation.Options{}) //nolint:gosec // source déterministe de test
+	e, err := emulation.New(p, clock.NewFake(time.Unix(1_700_000_000, 0)), rand.New(rand.NewPCG(1, 2)), emulation.Options{}) //nolint:gosec // deterministic test source
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,11 +111,11 @@ func TestAnnounceWithEmulator(t *testing.T) {
 	}
 	r := tr.Requests()[0]
 	if r.RawQuery != a.RawQuery {
-		t.Errorf("query réencodée\n%s\n%s", r.RawQuery, a.RawQuery)
+		t.Errorf("query re-encoded\n%s\n%s", r.RawQuery, a.RawQuery)
 	}
 	names := strings.Join(r.HeaderNames(), ",")
 	if names != "Host,User-Agent,Accept-Encoding,Connection" {
-		t.Errorf("en-têtes %s", names)
+		t.Errorf("headers %s", names)
 	}
 }
 
@@ -141,7 +141,7 @@ func TestHostHeader(t *testing.T) {
 		"http://[::1]:7070/a":       "[::1]:7070",
 	} {
 		if got := hostHeader(mustURL(t, in)); got != want {
-			t.Errorf("%s: %q, attendu %q", in, got, want)
+			t.Errorf("%s: %q, want %q", in, got, want)
 		}
 	}
 }
@@ -202,7 +202,7 @@ func TestResponseDecoding(t *testing.T) {
 			}
 			want := Response{Interval: 1800 * time.Second, MinInterval: 900 * time.Second, Seeders: 7, Leechers: 3, TrackerID: "abc", Warning: "hi"}
 			if *r != want {
-				t.Errorf("%+v, attendu %+v", *r, want)
+				t.Errorf("%+v, want %+v", *r, want)
 			}
 		})
 	}
@@ -238,26 +238,26 @@ func TestHTTP4xxWithBencodeBody(t *testing.T) {
 func TestBadResponses(t *testing.T) {
 	tr := trackertest.NewHTTP(t)
 	for name, resp := range map[string]trackertest.Response{
-		"tronqué":          {Body: []byte(okBody[:10]), DeclaredLength: len(okBody)},
-		"bencode invalide": {Body: []byte("not bencode")},
-		"gzip invalide": {Body: []byte("garbage"), Headers: []trackertest.Header{
+		"truncated":       {Body: []byte(okBody[:10]), DeclaredLength: len(okBody)},
+		"invalid bencode": {Body: []byte("not bencode")},
+		"invalid gzip": {Body: []byte("garbage"), Headers: []trackertest.Header{
 			{Name: "Content-Encoding", Value: "gzip"}}},
-		"gzip tronqué": {Body: gz(t, []byte(okBody))[:12], Headers: []trackertest.Header{
+		"truncated gzip": {Body: gz(t, []byte(okBody))[:12], Headers: []trackertest.Header{
 			{Name: "Content-Encoding", Value: "gzip"}}},
-		"codage inconnu": {Body: []byte(okBody), Headers: []trackertest.Header{
+		"unknown encoding": {Body: []byte(okBody), Headers: []trackertest.Header{
 			{Name: "Content-Encoding", Value: "br"}}},
-		"trop gros": {Body: bytes.Repeat([]byte("a"), maxBody+10)},
-		"fermée":    {Close: true},
+		"too big": {Body: bytes.Repeat([]byte("a"), maxBody+10)},
+		"closed":  {Close: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tr.Respond(func(trackertest.Request) trackertest.Response { return resp })
 			r, err := announce(t, tr)
 			if err == nil {
-				t.Fatalf("pas d'erreur : %+v", r)
+				t.Fatalf("no error: %+v", r)
 			}
 			var fe *FailureError
 			if errors.As(err, &fe) {
-				t.Errorf("une erreur de transport ne doit pas être un FailureError : %v", err)
+				t.Errorf("a transport error must not be a FailureError: %v", err)
 			}
 		})
 	}
@@ -299,7 +299,7 @@ func TestRedirects(t *testing.T) {
 	other := trackertest.NewHTTP(t)
 	handler := func(fn func(trackertest.Request) trackertest.Response) { tr.Respond(fn) }
 
-	t.Run("même hôte suivie", func(t *testing.T) {
+	t.Run("same host followed", func(t *testing.T) {
 		handler(func(r trackertest.Request) trackertest.Response {
 			if r.Path == "/announce" {
 				return redirect(302, "/moved?x=1&pk=2")
@@ -313,7 +313,7 @@ func TestRedirects(t *testing.T) {
 		reqs := tr.Requests()
 		last := reqs[len(reqs)-1]
 		if last.RawURI != "/moved?x=1&pk=2" || last.HeaderValue("Connection") != "close" {
-			t.Errorf("redirigée : %v", last.Lines)
+			t.Errorf("redirected: %v", last.Lines)
 		}
 	})
 	for _, code := range []int{301, 307} {
@@ -329,7 +329,7 @@ func TestRedirects(t *testing.T) {
 			}
 		})
 	}
-	t.Run("autre hôte refusée", func(t *testing.T) {
+	t.Run("other host refused", func(t *testing.T) {
 		before := len(other.Requests())
 		handler(func(trackertest.Request) trackertest.Response {
 			return redirect(302, "http://"+other.Addr()+"/announce?passkey="+secret)
@@ -339,13 +339,13 @@ func TestRedirects(t *testing.T) {
 			t.Fatalf("err = %v", err)
 		}
 		if strings.Contains(err.Error(), secret) {
-			t.Error("passkey dans l'erreur")
+			t.Error("passkey in the error")
 		}
 		if len(other.Requests()) != before {
-			t.Error("l'autre hôte a été contacté")
+			t.Error("the other host was contacted")
 		}
 	})
-	t.Run("autre schéma refusée", func(t *testing.T) {
+	t.Run("other scheme refused", func(t *testing.T) {
 		handler(func(trackertest.Request) trackertest.Response {
 			return redirect(302, "https://"+tr.Addr()+"/announce")
 		})
@@ -353,13 +353,13 @@ func TestRedirects(t *testing.T) {
 			t.Fatalf("err = %v", err)
 		}
 	})
-	t.Run("trop de sauts", func(t *testing.T) {
+	t.Run("too many hops", func(t *testing.T) {
 		handler(func(trackertest.Request) trackertest.Response { return redirect(302, "/again") })
 		if _, err := announce(t, tr); !errors.Is(err, ErrRedirect) {
 			t.Fatalf("err = %v", err)
 		}
 	})
-	t.Run("deux sauts autorisés", func(t *testing.T) {
+	t.Run("two hops allowed", func(t *testing.T) {
 		handler(func(r trackertest.Request) trackertest.Response {
 			switch r.Path {
 			case "/announce":
@@ -373,7 +373,7 @@ func TestRedirects(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	t.Run("303 refusée", func(t *testing.T) {
+	t.Run("303 refused", func(t *testing.T) {
 		handler(func(trackertest.Request) trackertest.Response { return redirect(303, "/x") })
 		if _, err := announce(t, tr); !errors.Is(err, ErrRedirect) {
 			t.Fatalf("err = %v", err)
@@ -382,7 +382,7 @@ func TestRedirects(t *testing.T) {
 }
 
 func TestNoSecretInErrors(t *testing.T) {
-	// Port fermé : on réserve un port puis on le libère.
+	// Closed port: reserve a port then release it.
 	tr := trackertest.NewHTTP(t)
 	addr := tr.Addr()
 	tr.Close()
@@ -390,13 +390,13 @@ func TestNoSecretInErrors(t *testing.T) {
 	c := NewHTTP(HTTPOptions{})
 	_, err := c.Announce(context.Background(), u, emulation.Announce{RawQuery: "x=1"}, emulation.AnnounceParams{})
 	if err == nil {
-		t.Fatal("erreur attendue")
+		t.Fatal("error expected")
 	}
 	if strings.Contains(err.Error(), secret) || strings.Contains(err.Error(), "authkey=Zz") {
-		t.Errorf("secret dans l'erreur : %v", err)
+		t.Errorf("secret in the error: %v", err)
 	}
 	if !strings.Contains(err.Error(), "REDACTED") {
-		t.Errorf("URL expurgée attendue : %v", err)
+		t.Errorf("redacted URL expected: %v", err)
 	}
 	_, err = c.Scrape(context.Background(), mustURL(t, "http://"+addr+"/"+secret+"/nothing"), nil)
 	if !errors.Is(err, ErrScrapeUnsupported) || strings.Contains(err.Error(), secret) {
@@ -404,7 +404,7 @@ func TestNoSecretInErrors(t *testing.T) {
 	}
 	_, err = c.Announce(context.Background(), mustURL(t, "udp://"+addr+"/"+secret), emulation.Announce{}, emulation.AnnounceParams{})
 	if !errors.Is(err, ErrUnsupportedScheme) || strings.Contains(err.Error(), secret) {
-		t.Errorf("schéma : %v", err)
+		t.Errorf("scheme: %v", err)
 	}
 }
 
@@ -415,7 +415,7 @@ func TestTLS(t *testing.T) {
 		_, _ = w.Write([]byte(okBody))
 	}))
 	defer srv.Close()
-	// Le sous-test « certificat inconnu » provoque volontairement « bad certificate » côté serveur.
+	// The "unknown certificate" subtest deliberately causes "bad certificate" on the server side.
 	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
 	pool := x509PoolOf(srv)
 	u := mustURL(t, srv.URL+"/announce?passkey=abc")
@@ -426,9 +426,9 @@ func TestTLS(t *testing.T) {
 	if r.Seeders != 7 || gotProto != "HTTP/1.1" || gotQuery != "passkey=abc&left=0" || gotNeg != "http/1.1" && gotNeg != "" {
 		t.Errorf("%+v proto=%s query=%s alpn=%q", r, gotProto, gotQuery, gotNeg)
 	}
-	// Sans l'autorité injectée, le certificat de test est refusé.
+	// Without the injected authority, the test certificate is rejected.
 	if _, err := NewHTTP(HTTPOptions{}).Announce(context.Background(), u, emulation.Announce{}, emulation.AnnounceParams{}); err == nil {
-		t.Error("certificat inconnu accepté")
+		t.Error("unknown certificate accepted")
 	}
 }
 
@@ -452,7 +452,7 @@ func TestScrape(t *testing.T) {
 		t.Errorf("RawURI = %s", r.RawURI)
 	}
 	if strings.Join(r.HeaderNames(), ",") != "Host,User-Agent" {
-		t.Errorf("en-têtes %v", r.HeaderNames())
+		t.Errorf("headers %v", r.HeaderNames())
 	}
 	if _, err := c.Scrape(context.Background(), mustURL(t, "http://x/tracker"), nil); !errors.Is(err, ErrScrapeUnsupported) {
 		t.Errorf("err = %v", err)
@@ -477,7 +477,7 @@ func TestScrapeURL(t *testing.T) {
 			continue
 		}
 		if err != nil || su.String() != want {
-			t.Errorf("%s: %v %v, attendu %s", in, su, err, want)
+			t.Errorf("%s: %v %v, want %s", in, su, err, want)
 		}
 	}
 }
@@ -486,10 +486,10 @@ func TestRequestRejectsHeaderInjection(t *testing.T) {
 	tr := trackertest.NewHTTP(t)
 	a := emulation.Announce{RawQuery: "x=1", Headers: []emulation.Header{{Name: "X", Value: "a\r\nEvil: 1"}}}
 	if _, err := NewHTTP(HTTPOptions{}).Announce(context.Background(), mustURL(t, tr.AnnounceURL()), a, emulation.AnnounceParams{}); err == nil {
-		t.Fatal("erreur attendue")
+		t.Fatal("error expected")
 	}
 	if len(tr.Requests()) != 0 {
-		t.Error("requête envoyée")
+		t.Error("request sent")
 	}
 }
 
@@ -502,14 +502,14 @@ func TestWriteRequestHostPosition(t *testing.T) {
 	}
 	want := "GET /announce?a=1 HTTP/1.1\r\nUser-Agent: x\r\nHost: tracker.example:8080\r\nAccept: */*\r\n\r\n"
 	if string(b) != want {
-		t.Errorf("Host à la position du profil\n%q\n%q", b, want)
+		t.Errorf("Host at the profile's position\n%q\n%q", b, want)
 	}
-	// Sans entrée Host : en premier (profils historiques).
+	// Without a Host entry: first (historical profiles).
 	b, err = writeRequest(u, "/announce", hs[:1])
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := "GET /announce HTTP/1.1\r\nHost: tracker.example:8080\r\nUser-Agent: x\r\n\r\n"; string(b) != want {
-		t.Errorf("Host par défaut en premier\n%q\n%q", b, want)
+		t.Errorf("default Host first\n%q\n%q", b, want)
 	}
 }

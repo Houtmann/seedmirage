@@ -8,34 +8,34 @@ import (
 	"seedmirage/internal/emulation"
 )
 
-// Valeurs par défaut (surchargeables par Options).
+// Default values (overridable through Options).
 const (
-	// DefaultMinInterval : plancher de l'intervalle régulier accepté.
+	// DefaultMinInterval: floor of the accepted regular interval.
 	DefaultMinInterval = 60 * time.Second
-	// DefaultMaxInterval : plafond de l'intervalle régulier accepté.
+	// DefaultMaxInterval: ceiling of the accepted regular interval.
 	DefaultMaxInterval = 2 * time.Hour
-	// DefaultInterval : intervalle utilisé si le tracker n'en donne pas.
+	// DefaultInterval: interval used if the tracker gives none.
 	DefaultInterval = 1800 * time.Second
-	// DefaultIntervalJitter : amplitude du jitter (±) sur les annonces régulières.
+	// DefaultIntervalJitter: amplitude of the jitter (±) on regular announces.
 	DefaultIntervalJitter = 5 * time.Second
-	// DefaultBackoffBase : premier délai de reprise après échec.
+	// DefaultBackoffBase: first retry delay after a failure.
 	DefaultBackoffBase = 30 * time.Second
-	// DefaultBackoffMax : plafond du délai de reprise.
+	// DefaultBackoffMax: ceiling of the retry delay.
 	DefaultBackoffMax = 30 * time.Minute
-	// DefaultBackoffJitter : jitter relatif (±) du délai de reprise.
+	// DefaultBackoffJitter: relative jitter (±) of the retry delay.
 	DefaultBackoffJitter = 0.10
-	// DefaultMaxConsecutiveFailures : échecs consécutifs avant abandon.
+	// DefaultMaxConsecutiveFailures: consecutive failures before giving up.
 	DefaultMaxConsecutiveFailures = 5
-	// DefaultStopTimeout : durée maximale accordée au « stopped » (invariant 4).
+	// DefaultStopTimeout: maximum time granted to "stopped" (invariant 4).
 	DefaultStopTimeout = 10 * time.Second
 )
 
-// Options règle un Announcer. Les valeurs nulles prennent les défauts ;
-// IntervalJitter et BackoffJitter négatifs désactivent le jitter.
+// Options configures an Announcer. Zero values take the defaults;
+// negative IntervalJitter and BackoffJitter disable the jitter.
 type Options struct {
-	// Port annoncé aux trackers.
+	// Port announced to the trackers.
 	Port int
-	// PublicIP annoncée (zéro : non envoyée).
+	// PublicIP announced (zero: not sent).
 	PublicIP netip.Addr
 
 	MinInterval            time.Duration
@@ -48,7 +48,7 @@ type Options struct {
 	MaxConsecutiveFailures int
 	StopTimeout            time.Duration
 
-	// Logger optionnel (slog) ; les URL y sont toujours passées par tracker.RedactURL.
+	// Optional Logger (slog); URLs are always passed through tracker.RedactURL.
 	Logger *slog.Logger
 }
 

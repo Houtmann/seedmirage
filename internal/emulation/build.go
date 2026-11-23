@@ -13,18 +13,18 @@ import (
 	"seedmirage/internal/clock"
 )
 
-// Event est l'événement d'une annonce (BEP 3).
+// Event is the event of an announce (BEP 3).
 type Event uint8
 
-// Événements d'annonce.
+// Announce events.
 const (
-	EventNone Event = iota // annonce régulière
+	EventNone Event = iota // regular announce
 	EventStarted
 	EventStopped
 	EventCompleted
 )
 
-// Les noms courts demandés par la spécification (emulation.None, etc.).
+// The short names required by the specification (emulation.None, etc.).
 const (
 	None      = EventNone
 	Started   = EventStarted
@@ -52,7 +52,7 @@ func (e Event) numwantKey() string {
 	return e.String()
 }
 
-// AnnounceParams est l'état d'annonce d'un torrent.
+// AnnounceParams is the announce state of a torrent.
 type AnnounceParams struct {
 	InfoHash   [20]byte
 	Port       int
@@ -60,55 +60,55 @@ type AnnounceParams struct {
 	Downloaded int64
 	Left       int64
 	Event      Event
-	// PublicIP : adresse annoncée au tracker ; zéro si inconnue (paramètres ip/ipv4/ipv6 omis).
+	// PublicIP: address announced to the tracker; zero if unknown (ip/ipv4/ipv6 parameters omitted).
 	PublicIP netip.Addr
-	// Private : drapeau « private » du .torrent (certains paramètres ne sont envoyés que pour ceux-là).
+	// Private: the .torrent "private" flag (some parameters are only sent for private torrents).
 	Private bool
-	// TrackerID : trackerid renvoyé par le tracker lors d'une annonce précédente, vide sinon.
+	// TrackerID: trackerid returned by the tracker in a previous announce, empty otherwise.
 	TrackerID string
 }
 
-// Announce est le résultat de BuildAnnounce.
+// Announce is the result of BuildAnnounce.
 type Announce struct {
-	// RawQuery est la query déjà encodée, sans « ? » initial.
+	// RawQuery is the already-encoded query, without the leading "?".
 	RawQuery string
-	// Headers dans l'ordre du profil, sans Host.
+	// Headers in profile order, without Host.
 	Headers []Header
-	// PeerID (20 octets) et Key : aussi utilisés par l'UDP (BEP 15).
+	// PeerID (20 bytes) and Key: also used by UDP (BEP 15).
 	PeerID  []byte
 	Key     string
 	Numwant int
-	// UDPURLData : l'annonce UDP porte l'option BEP 41 URLData (profil : udp.urlData).
+	// UDPURLData: the UDP announce carries the BEP 41 URLData option (profile: udp.urlData).
 	UDPURLData bool
 }
 
-// DefaultIdleTTL est la durée sans annonce après laquelle l'état par torrent est oublié.
+// DefaultIdleTTL is the time without an announce after which the per-torrent state is forgotten.
 const DefaultIdleTTL = 24 * time.Hour
 
-// sweepEvery borne la fréquence du balayage des états inactifs.
+// sweepEvery bounds the frequency of the idle-state sweep.
 const sweepEvery = time.Minute
 
-// Options règle un Emulator.
+// Options configures an Emulator.
 type Options struct {
-	// IdleTTL : un torrent sans annonce depuis plus longtemps perd son état
-	// (peer_id/key de portée torrent ou session). Défaut DefaultIdleTTL.
+	// IdleTTL: a torrent with no announce for longer than this loses its state
+	// (torrent- or session-scoped peer_id/key). Defaults to DefaultIdleTTL.
 	IdleTTL time.Duration
 }
 
 type torrentState struct {
 	peerID   []byte
-	peerIDAt time.Time // création du peer_id (expiration par TTLHours)
+	peerIDAt time.Time // peer_id creation (expiry by TTLHours)
 	key      string
 	touched  time.Time
 }
 
-// Emulator produit les annonces d'un profil. Sûr en concurrence.
+// Emulator produces the announces of a profile. Safe for concurrent use.
 type Emulator struct {
 	p     *Profile
 	clk   clock.Clock
 	ttl   time.Duration
 	mu    sync.Mutex
-	rng   *rand.Rand // protégé par mu
+	rng   *rand.Rand // protected by mu
 	state map[[20]byte]*torrentState
 	swept time.Time
 
@@ -116,10 +116,10 @@ type Emulator struct {
 	procKey    string
 }
 
-// New crée un émulateur. rng est utilisé sous verrou par l'émulateur seul.
+// New creates an emulator. rng is used under lock by the emulator alone.
 func New(p *Profile, clk clock.Clock, rng *rand.Rand, opts Options) (*Emulator, error) {
 	if p == nil || clk == nil || rng == nil {
-		return nil, errors.New("emulation: profil, horloge et source aléatoire obligatoires")
+		return nil, errors.New("emulation: profile, clock and random source are required")
 	}
 	if p.c == nil {
 		if err := p.Validate(); err != nil {
@@ -136,33 +136,33 @@ func New(p *Profile, clk clock.Clock, rng *rand.Rand, opts Options) (*Emulator, 
 	}, nil
 }
 
-// Profile renvoie le profil émulé.
+// Profile returns the emulated profile.
 func (e *Emulator) Profile() *Profile { return e.p }
 
-// Tracked renvoie le nombre de torrents dont l'état est conservé.
+// Tracked returns the number of torrents whose state is kept.
 func (e *Emulator) Tracked() int {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return len(e.state)
 }
 
-// Forget oublie l'état d'un torrent (suppression, archivage).
+// Forget forgets the state of a torrent (deletion, archiving).
 func (e *Emulator) Forget(infoHash [20]byte) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	delete(e.state, infoHash)
 }
 
-// BuildAnnounce construit la query et les en-têtes de l'annonce.
+// BuildAnnounce builds the announce query and headers.
 func (e *Emulator) BuildAnnounce(p AnnounceParams) (Announce, error) {
 	if p.Port < 0 || p.Port > 65535 {
-		return Announce{}, fmt.Errorf("announce %s: port %d invalide", e.p.Name, p.Port)
+		return Announce{}, fmt.Errorf("announce %s: invalid port %d", e.p.Name, p.Port)
 	}
 	if p.Uploaded < 0 || p.Downloaded < 0 || p.Left < 0 {
-		return Announce{}, fmt.Errorf("announce %s: compteur négatif", e.p.Name)
+		return Announce{}, fmt.Errorf("announce %s: negative counter", e.p.Name)
 	}
 	if p.Event > EventCompleted {
-		return Announce{}, fmt.Errorf("announce %s: événement %d inconnu", e.p.Name, p.Event)
+		return Announce{}, fmt.Errorf("announce %s: unknown event %d", e.p.Name, p.Event)
 	}
 
 	peerID, key, err := e.identity(p.InfoHash, p.Event, p.Private)
@@ -210,7 +210,7 @@ func (e *Emulator) BuildAnnounce(p AnnounceParams) (Announce, error) {
 	}, nil
 }
 
-// vars fournit la valeur des variables de gabarit pour une annonce.
+// vars supplies the value of template variables for an announce.
 type vars struct {
 	p       AnnounceParams
 	peerID  []byte
@@ -299,5 +299,5 @@ func (v vars) value(name string) []byte {
 	case "tracker_id":
 		return []byte(v.p.TrackerID)
 	}
-	return nil // inatteignable : Validate a refusé les variables inconnues
+	return nil // unreachable: Validate rejected unknown variables
 }

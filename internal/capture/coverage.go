@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// coverage signale les octets difficiles (HardBytes) absents des info_hash
-// capturés : leur encodage n'est alors pas prouvé par la capture.
+// coverage reports the hard bytes (HardBytes) absent from the captured
+// info_hash values: their encoding is then not proved by the capture.
 func coverage(obs []observation, add func(Finding)) {
 	seen := map[byte]bool{}
 	torrents := map[[20]byte]bool{}
@@ -23,10 +23,10 @@ func coverage(obs []observation, add func(Finding)) {
 		}
 	}
 	if len(missing) == 0 {
-		add(Finding{"coverage.info_hash", ConfHigh, fmt.Sprintf("les %d octets difficiles sont présents dans les %d info_hash capturés", len(HardBytes), len(torrents))})
+		add(Finding{"coverage.info_hash", ConfHigh, fmt.Sprintf("all %d hard bytes are present in the %d captured info_hash values", len(HardBytes), len(torrents))})
 		return
 	}
-	add(Finding{"coverage.info_hash", ConfMedium, fmt.Sprintf("octets difficiles absents des %d info_hash capturés (encodage non prouvé pour eux) : %s", len(torrents), hexList(missing))})
+	add(Finding{"coverage.info_hash", ConfMedium, fmt.Sprintf("hard bytes absent from the %d captured info_hash values (encoding not proved for them): %s", len(torrents), hexList(missing))})
 }
 
 func hexList(bs []byte) string {

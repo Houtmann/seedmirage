@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-//nolint:gosec // graine fixe voulue : tests déterministes
+//nolint:gosec // fixed seed on purpose: deterministic tests
 func newRand(seed uint64) *rand.Rand { return rand.New(rand.NewPCG(seed, seed^0x9E3779B97F4A7C15)) }
 
 func TestPatterns(t *testing.T) {
@@ -29,9 +29,9 @@ func TestPatterns(t *testing.T) {
 		}
 		lenField, p, ok := strings.Cut(line, "\t")
 		if !ok {
-			t.Fatalf("ligne mal formée : %q", line)
+			t.Fatalf("malformed line: %q", line)
 		}
-		want := -1 // longueur variable
+		want := -1 // variable length
 		if lenField != "*" {
 			if want, err = strconv.Atoi(lenField); err != nil {
 				t.Fatalf("longueur %q : %v", lenField, err)
@@ -50,7 +50,7 @@ func TestPatterns(t *testing.T) {
 				t.Fatalf("%q: len = %d, want %d (%q)", p, len(b), want, b)
 			}
 			if !Matches(p, b) {
-				t.Fatalf("%q: %q ne matche pas", p, b)
+				t.Fatalf("%q: %q does not match", p, b)
 			}
 		}
 	}
@@ -76,7 +76,7 @@ func TestLatin1Class(t *testing.T) {
 		}
 		for _, c := range b {
 			if c == 0 {
-				t.Fatalf("octet 0x00 inattendu: %q", b)
+				t.Fatalf("unexpected byte 0x00: %q", b)
 			}
 			if c >= 0x80 {
 				seenHigh = true
@@ -84,7 +84,7 @@ func TestLatin1Class(t *testing.T) {
 		}
 	}
 	if !seenHigh {
-		t.Error("aucun octet >= 0x80 : sortie UTF-8 ou classe mal bornée ?")
+		t.Error("no byte >= 0x80: UTF-8 output or badly bounded class?")
 	}
 }
 
@@ -95,12 +95,12 @@ func TestDeterministic(t *testing.T) {
 	}
 	a, b := g.Generate(newRand(42)), g.Generate(newRand(42))
 	if !bytes.Equal(a, b) {
-		t.Fatalf("non déterministe: %q vs %q", a, b)
+		t.Fatalf("non-deterministic: %q vs %q", a, b)
 	}
 	if bytes.Equal(a, g.Generate(newRand(43))) {
-		t.Error("graines différentes, même sortie")
+		t.Error("different seeds, same output")
 	}
-	// Golden léger : fige l'algorithme de tirage.
+	// Light golden: pins the sampling algorithm.
 	const want = "-qB5300-PzhIpxCJFscl"
 	if got := string(a); got != want {
 		t.Errorf("golden: got %q, want %q", got, want)
@@ -136,10 +136,10 @@ func TestOperators(t *testing.T) {
 		for range 300 {
 			b := g.Generate(r)
 			if len(b) < c.min || len(b) > c.max {
-				t.Fatalf("%q: len %d hors [%d,%d]", c.pat, len(b), c.min, c.max)
+				t.Fatalf("%q: len %d outside [%d,%d]", c.pat, len(b), c.min, c.max)
 			}
 			if !Matches(c.pat, b) {
-				t.Fatalf("%q: %q ne matche pas", c.pat, b)
+				t.Fatalf("%q: %q does not match", c.pat, b)
 			}
 		}
 	}
@@ -154,14 +154,14 @@ func TestDotRange(t *testing.T) {
 	for range 100 {
 		for _, c := range g.Generate(r) {
 			if c == 0 || c == '\n' {
-				t.Fatalf("octet interdit %#x", c)
+				t.Fatalf("forbidden byte %#x", c)
 			}
 		}
 	}
 }
 
 func TestUniformWeighted(t *testing.T) {
-	// 'a' et 'b'-'d' : chaque octet doit sortir ~25 % du temps.
+	// 'a' and 'b'-'d': each byte should come out ~25% of the time.
 	g, err := Compile("[ab-d]")
 	if err != nil {
 		t.Fatal(err)
@@ -174,7 +174,7 @@ func TestUniformWeighted(t *testing.T) {
 	}
 	for _, c := range []byte("abcd") {
 		if f := float64(cnt[c]) / N; f < 0.23 || f > 0.27 {
-			t.Errorf("%c: fréquence %.3f hors de 0.25±0.02", c, f)
+			t.Errorf("%c: frequency %.3f outside 0.25±0.02", c, f)
 		}
 	}
 }
@@ -182,7 +182,7 @@ func TestUniformWeighted(t *testing.T) {
 func TestErrors(t *testing.T) {
 	for _, p := range []string{`\bfoo`, `\Bx`, `(?=a)`, `(a)\1`, `[`, `[\x{100}-\x{200}]`, `\x{100}`, `[^\x00-\x{10FFFF}]`} {
 		if _, err := Compile(p); err == nil {
-			t.Errorf("Compile(%q): erreur attendue", p)
+			t.Errorf("Compile(%q): error expected", p)
 		}
 	}
 	if _, err := Compile(`\bfoo`); !errors.Is(err, ErrUnsupported) {

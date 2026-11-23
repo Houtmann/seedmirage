@@ -25,7 +25,7 @@ func queryEvent(r trackertest.Request) string {
 	return ""
 }
 
-// serveWithTorrent prépare un dossier de données contenant un torrent annoncé sur trk.
+// serveWithTorrent prepares a data directory holding a torrent announced to trk.
 func serveWithTorrent(t *testing.T, trk *trackertest.HTTPTracker, autoStart bool) (config.Startup, *safeBuf) {
 	t.Helper()
 	dir := t.TempDir()
@@ -62,8 +62,8 @@ func TestServeSeedsAndSendsStoppedOnShutdown(t *testing.T) {
 	if ev := queryEvent(reqs[0]); ev != "started" {
 		t.Errorf("first announce event = %q, want started", ev)
 	}
-	// Un stopped n'est envoyé que si le started a abouti : attendre sa réponse.
-	for !strings.Contains(errb.String(), "annonce réussie") {
+	// A stopped is only sent if started succeeded: wait for its response.
+	for !strings.Contains(errb.String(), "announce succeeded") {
 		select {
 		case <-errb.sig:
 		case code := <-done:

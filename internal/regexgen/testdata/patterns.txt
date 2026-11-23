@@ -1,5 +1,5 @@
-# Motifs de test écrits pour seedmirage. Format : longueur attendue, TAB, motif.
-# `*` : longueur variable (seule la correspondance est vérifiée).
+# Test patterns written for seedmirage. Format: expected length, TAB, pattern.
+# `*`: variable length (only the match is checked).
 20	-SM0100-[a-z0-9]{12}
 20	-SM0100-[A-Za-z0-9_~.*-]{12}
 20	-XX1234-[\x01-\xff]{12}

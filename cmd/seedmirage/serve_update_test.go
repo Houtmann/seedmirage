@@ -157,7 +157,7 @@ func TestServeInstallUpdateStopsCleanlyBeforeExec(t *testing.T) {
 	}()
 	re := regexp.MustCompile(`http://127\.0\.0\.1:\d+`)
 	eventually(t, "UI ready", func() bool { addr = strings.TrimPrefix(re.FindString(errb.String()), "http://"); return addr != "" })
-	eventually(t, "started announce", func() bool { return strings.Contains(errb.String(), "annonce réussie") })
+	eventually(t, "started announce", func() bool { return strings.Contains(errb.String(), "announce succeeded") })
 
 	clk.BlockUntil(1) // the release check timer
 	clk.Advance(update.FirstDelay)

@@ -1,10 +1,10 @@
-// Package capture enregistre les annonces d'un vrai client BitTorrent sur un
-// tracker local (HTTP et UDP) et en déduit un profil seedmirage (schema 1).
+// Package capture records the announces of a real BitTorrent client on a
+// local tracker (HTTP and UDP) and deduces a seedmirage profile (schema 1) from them.
 //
-// Tout ce qui est enregistré l'est sans normalisation : la requête HTTP est
-// conservée ligne par ligne, dans l'ordre reçu, et les paquets UDP tels quels.
-// info_hash, peer_id et key sont des octets : ils ne passent jamais par une
-// string interprétée comme de l'UTF-8.
+// Everything recorded is recorded without normalization: the HTTP request is
+// kept line by line, in the order received, and the UDP packets as is.
+// info_hash, peer_id and key are bytes: they never go through a
+// string interpreted as UTF-8.
 package capture
 
 import (
@@ -24,29 +24,29 @@ import (
 	"seedmirage/internal/trackertest"
 )
 
-// Transports d'un Record.
+// Transports of a Record.
 const (
 	TransportHTTP = "http"
 	TransportUDP  = "udp"
 )
 
-// Record est une ligne de raw.jsonl : une requête HTTP ou un paquet UDP reçu.
+// Record is a line of raw.jsonl: a received HTTP request or UDP packet.
 type Record struct {
 	Time      time.Time `json:"time"`
 	Transport string    `json:"transport"`
 	Remote    string    `json:"remote,omitempty"`
 
-	// HTTP. Head est la référence : la ligne de requête et les en-têtes bruts
-	// séparés par CRLF (sans la ligne vide finale), en base64 car ils peuvent
-	// contenir des octets hors UTF-8. Lines n'est qu'une copie lisible.
+	// HTTP. Head is the reference: the request line and the raw headers
+	// separated by CRLF (without the final empty line), in base64 because they may
+	// contain non-UTF-8 bytes. Lines is only a readable copy.
 	Head  string   `json:"head,omitempty"`
 	Lines []string `json:"lines,omitempty"`
 
-	// UDP : le datagramme en hexadécimal.
+	// UDP: the datagram in hexadecimal.
 	Packet string `json:"packet,omitempty"`
 }
 
-// FromHTTP convertit une requête du tracker factice.
+// FromHTTP converts a request of the fake tracker.
 func FromHTTP(at time.Time, r trackertest.Request) Record {
 	return Record{
 		Time:      at,
@@ -57,25 +57,25 @@ func FromHTTP(at time.Time, r trackertest.Request) Record {
 	}
 }
 
-// FromUDP convertit un datagramme du tracker factice.
+// FromUDP converts a datagram of the fake tracker.
 func FromUDP(at time.Time, p trackertest.UDPPacket) Record {
 	return Record{Time: at, Transport: TransportUDP, Packet: hex.EncodeToString(p.Raw)}
 }
 
-// HTTPHeader est un en-tête tel que reçu.
+// HTTPHeader is a header as received.
 type HTTPHeader struct{ Name, Value string }
 
-// HTTPRequest est une requête HTTP enregistrée, relue sans normalisation.
+// HTTPRequest is a recorded HTTP request, re-read without normalization.
 type HTTPRequest struct {
 	Method, RawURI, Proto string
 	Path, RawQuery        string
-	Headers               []HTTPHeader // dans l'ordre reçu, Host compris
+	Headers               []HTTPHeader // in received order, Host included
 }
 
-// HTTP relit la requête enregistrée.
+// HTTP re-reads the recorded request.
 func (r Record) HTTP() (HTTPRequest, error) {
 	if r.Transport != TransportHTTP {
-		return HTTPRequest{}, fmt.Errorf("enregistrement %q : pas une requête HTTP", r.Transport)
+		return HTTPRequest{}, fmt.Errorf("record %q: not an HTTP request", r.Transport)
 	}
 	var head []byte
 	if r.Head != "" {
@@ -90,7 +90,7 @@ func (r Record) HTTP() (HTTPRequest, error) {
 	lines := strings.Split(string(head), "\r\n")
 	parts := strings.SplitN(lines[0], " ", 3)
 	if len(parts) != 3 {
-		return HTTPRequest{}, fmt.Errorf("ligne de requête invalide %q", lines[0])
+		return HTTPRequest{}, fmt.Errorf("invalid request line %q", lines[0])
 	}
 	req := HTTPRequest{Method: parts[0], RawURI: parts[1], Proto: parts[2]}
 	req.Path, req.RawQuery, _ = strings.Cut(req.RawURI, "?")
@@ -100,18 +100,18 @@ func (r Record) HTTP() (HTTPRequest, error) {
 		}
 		name, value, ok := strings.Cut(l, ":")
 		if !ok {
-			return HTTPRequest{}, fmt.Errorf("en-tête invalide %q", l)
+			return HTTPRequest{}, fmt.Errorf("invalid header %q", l)
 		}
 		req.Headers = append(req.Headers, HTTPHeader{Name: name, Value: strings.TrimSpace(value)})
 	}
 	return req, nil
 }
 
-// QueryParam est un paramètre de query brut (valeur non décodée).
+// QueryParam is a raw query parameter (undecoded value).
 type QueryParam struct{ Name, Raw string }
 
-// Params découpe la query brute en paramètres, dans l'ordre. Un paramètre sans
-// « = » a une valeur vide.
+// Params splits the raw query into parameters, in order. A parameter without
+// "=" has an empty value.
 func (r HTTPRequest) Params() []QueryParam {
 	if r.RawQuery == "" {
 		return nil
@@ -124,7 +124,7 @@ func (r HTTPRequest) Params() []QueryParam {
 	return out
 }
 
-// Param renvoie la valeur brute du premier paramètre name.
+// Param returns the raw value of the first parameter name.
 func (r HTTPRequest) Param(name string) (string, bool) {
 	for _, p := range r.Params() {
 		if p.Name == name {
@@ -134,8 +134,8 @@ func (r HTTPRequest) Param(name string) (string, bool) {
 	return "", false
 }
 
-// PercentDecode décode %XX octet par octet. Un « % » mal formé est conservé
-// tel quel (ok = false).
+// PercentDecode decodes %XX byte by byte. A malformed "%" is kept
+// as is (ok = false).
 func PercentDecode(s string) (b []byte, ok bool) {
 	ok = true
 	for i := 0; i < len(s); i++ {
@@ -169,21 +169,21 @@ func unhex(c byte) byte {
 	}
 }
 
-// UDPAnnounce est une annonce BEP 15 décodée (octets bruts conservés).
+// UDPAnnounce is a decoded BEP 15 announce (raw bytes kept).
 type UDPAnnounce struct {
 	InfoHash, PeerID            [20]byte
 	Downloaded, Left, Uploaded  int64
-	Event                       uint32 // 0 aucun, 1 completed, 2 started, 3 stopped
+	Event                       uint32 // 0 none, 1 completed, 2 started, 3 stopped
 	Key                         uint32
 	Numwant                     int32
 	Port                        uint16
 	ConnectionID, TransactionID uint64
-	// Options : octets après les 98 octets fixes (options BEP 41), vide sinon.
+	// Options: bytes after the 98 fixed bytes (BEP 41 options), empty otherwise.
 	Options []byte
 }
 
-// UDPAnnounce décode un paquet d'annonce ; ok = false pour les autres paquets
-// (connect, scrape, paquets trop courts).
+// UDPAnnounce decodes an announce packet; ok = false for the other packets
+// (connect, scrape, too-short packets).
 func (r Record) UDPAnnounce() (UDPAnnounce, bool) {
 	if r.Transport != TransportUDP {
 		return UDPAnnounce{}, false
@@ -197,29 +197,29 @@ func (r Record) UDPAnnounce() (UDPAnnounce, bool) {
 	a.TransactionID = uint64(binary.BigEndian.Uint32(raw[12:]))
 	copy(a.InfoHash[:], raw[16:36])
 	copy(a.PeerID[:], raw[36:56])
-	a.Downloaded = int64(binary.BigEndian.Uint64(raw[56:])) //nolint:gosec // compteur BEP 15 : 64 bits signés
-	a.Left = int64(binary.BigEndian.Uint64(raw[64:]))       //nolint:gosec // compteur BEP 15 : 64 bits signés
-	a.Uploaded = int64(binary.BigEndian.Uint64(raw[72:]))   //nolint:gosec // compteur BEP 15 : 64 bits signés
+	a.Downloaded = int64(binary.BigEndian.Uint64(raw[56:])) //nolint:gosec // BEP 15 counter: signed 64 bits
+	a.Left = int64(binary.BigEndian.Uint64(raw[64:]))       //nolint:gosec // BEP 15 counter: signed 64 bits
+	a.Uploaded = int64(binary.BigEndian.Uint64(raw[72:]))   //nolint:gosec // BEP 15 counter: signed 64 bits
 	a.Event = binary.BigEndian.Uint32(raw[80:])
 	a.Key = binary.BigEndian.Uint32(raw[88:])
-	a.Numwant = int32(binary.BigEndian.Uint32(raw[92:])) //nolint:gosec // num_want signé (-1 = défaut)
+	a.Numwant = int32(binary.BigEndian.Uint32(raw[92:])) //nolint:gosec // signed num_want (-1 = default)
 	a.Port = binary.BigEndian.Uint16(raw[96:])
 	a.Options = append([]byte(nil), raw[98:]...)
 	return a, true
 }
 
-// Writer écrit les enregistrements en JSON lines, une ligne par enregistrement,
-// écrite et vidée aussitôt (une capture interrompue reste lisible). Sûr en concurrence.
+// Writer writes the records as JSON lines, one line per record,
+// written and flushed immediately (an interrupted capture stays readable). Safe for concurrent use.
 type Writer struct {
 	mu  sync.Mutex
 	w   io.Writer
 	err error
 }
 
-// NewWriter écrit dans w.
+// NewWriter writes to w.
 func NewWriter(w io.Writer) *Writer { return &Writer{w: w} }
 
-// Write ajoute un enregistrement. La première erreur d'écriture est conservée.
+// Write appends a record. The first write error is kept.
 func (w *Writer) Write(r Record) {
 	b, err := json.Marshal(r)
 	w.mu.Lock()
@@ -234,14 +234,14 @@ func (w *Writer) Write(r Record) {
 	_, w.err = w.w.Write(append(b, '\n'))
 }
 
-// Err renvoie la première erreur d'écriture.
+// Err returns the first write error.
 func (w *Writer) Err() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.err
 }
 
-// ReadRecords relit un raw.jsonl.
+// ReadRecords re-reads a raw.jsonl.
 func ReadRecords(r io.Reader) ([]Record, error) {
 	var out []Record
 	br := bufio.NewReaderSize(r, 1<<16)
@@ -250,7 +250,7 @@ func ReadRecords(r io.Reader) ([]Record, error) {
 		if len(bytes.TrimSpace(line)) > 0 {
 			var rec Record
 			if jerr := json.Unmarshal(line, &rec); jerr != nil {
-				return nil, fmt.Errorf("raw.jsonl ligne %d : %w", n, jerr)
+				return nil, fmt.Errorf("raw.jsonl line %d: %w", n, jerr)
 			}
 			out = append(out, rec)
 		}

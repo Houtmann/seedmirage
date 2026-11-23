@@ -13,25 +13,25 @@ import (
 	"seedmirage/internal/emulation"
 )
 
-// EmbeddedManifest est le fichier de clients/ qui mémorise, pour chaque profil
-// embarqué installé, le hash (SHA-256 hexadécimal) du contenu installé. Il
-// permet de distinguer un profil intact (mis à jour avec le binaire) d'un
-// profil modifié par l'utilisateur (jamais écrasé).
+// EmbeddedManifest is the file in clients/ that records, for each installed
+// embedded profile, the hash (hexadecimal SHA-256) of the installed content. It
+// makes it possible to tell an intact profile (updated with the binary) from a
+// profile modified by the user (never overwritten).
 const EmbeddedManifest = ".embedded.json"
 
-// InstallEmbeddedProfiles copie dans dir (clients/) les profils embarqués :
-//   - absent : copié ;
-//   - présent et identique à l'embarqué : rien à écrire ;
-//   - présent, identique à ce que ce programme y avait installé (hash du
-//     manifeste) mais différent de l'embarqué actuel : mis à jour ;
-//   - présent et différent des deux (modifié par l'utilisateur, ou fichier
-//     qu'on n'a pas installé) : conservé tel quel.
+// InstallEmbeddedProfiles copies the embedded profiles into dir (clients/):
+//   - absent: copied;
+//   - present and identical to the embedded one: nothing to write;
+//   - present, identical to what this program had installed there (manifest
+//     hash) but different from the current embedded one: updated;
+//   - present and different from both (modified by the user, or a file
+//     we did not install): kept as is.
 //
-// Les écritures sont atomiques (fichier temporaire puis rename).
+// Writes are atomic (temporary file then rename).
 func InstallEmbeddedProfiles(dir string) error {
 	names := emulation.EmbeddedNames()
 	if len(names) == 0 {
-		return errors.New("datadir: aucun profil embarqué")
+		return errors.New("datadir: no embedded profile")
 	}
 	src := make(map[string][]byte, len(names))
 	for _, n := range names {
@@ -44,8 +44,8 @@ func InstallEmbeddedProfiles(dir string) error {
 	return installProfiles(dir, src)
 }
 
-// installProfiles est InstallEmbeddedProfiles avec une source explicite
-// (nom de fichier -> contenu), pour les tests.
+// installProfiles is InstallEmbeddedProfiles with an explicit source
+// (file name -> content), for tests.
 func installProfiles(dir string, src map[string][]byte) error {
 	manifestPath := filepath.Join(dir, EmbeddedManifest)
 	prev := readManifest(manifestPath)
@@ -68,16 +68,16 @@ func installProfiles(dir string, src map[string][]byte) error {
 			have := hashHex(cur)
 			switch {
 			case have == want:
-				next[file] = want // déjà à jour (ou identique à un profil copié à la main)
+				next[file] = want // already up to date (or identical to a hand-copied profile)
 			case prev[file] != "" && have == prev[file]:
-				// Intact depuis notre dernière installation : on met à jour.
+				// Intact since our last installation: we update.
 				if err := writeFileAtomic(path, data, 0o600); err != nil {
 					return fmt.Errorf("datadir: update %s: %w", file, err)
 				}
 				next[file] = want
 			default:
-				// Modifié par l'utilisateur : conservé. On garde l'ancienne
-				// entrée du manifeste pour reconnaître un retour à l'original.
+				// Modified by the user: kept. We keep the old
+				// manifest entry to recognize a return to the original.
 				if p, ok := prev[file]; ok {
 					next[file] = p
 				}
@@ -100,8 +100,8 @@ func installProfiles(dir string, src map[string][]byte) error {
 	return nil
 }
 
-// readManifest lit le manifeste ; absent ou illisible : vide (aucun profil
-// existant n'est alors considéré comme installé par nous, donc rien n'est écrasé).
+// readManifest reads the manifest; missing or unreadable: empty (no existing
+// profile is then considered installed by us, so nothing is overwritten).
 func readManifest(path string) map[string]string {
 	data, err := os.ReadFile(path) //nolint:gosec // path = clients dir + constant
 	if err != nil {
@@ -119,8 +119,8 @@ func hashHex(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// writeFileAtomic écrit data dans un fichier temporaire du même dossier puis
-// le renomme sur path.
+// writeFileAtomic writes data to a temporary file in the same directory then
+// renames it onto path.
 func writeFileAtomic(path string, data []byte, perm os.FileMode) (err error) {
 	dir := filepath.Dir(path)
 	f, err := os.CreateTemp(dir, ".tmp-"+filepath.Base(path)+"-*")

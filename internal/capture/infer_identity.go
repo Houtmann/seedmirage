@@ -10,8 +10,8 @@ import (
 	"seedmirage/internal/emulation"
 )
 
-// observation est une annonce vue (HTTP ou UDP) réduite à ce qui concerne
-// l'identité du client : torrent, événement, peer_id (octets) et key.
+// observation is an announce seen (HTTP or UDP) reduced to what concerns
+// the client identity: torrent, event, peer_id (bytes) and key.
 type observation struct {
 	at     time.Time
 	ih     [20]byte
@@ -22,24 +22,24 @@ type observation struct {
 	udp    bool
 }
 
-// IdentityResult est ce qui a été déduit pour le peer_id ou la key.
+// IdentityResult is what was deduced for the peer_id or the key.
 type IdentityResult struct {
-	// Prefix : octets littéraux du peer_id (vide pour la key).
+	// Prefix: literal bytes of the peer_id (empty for the key).
 	Prefix []byte
-	// Pattern : motif regexgen du suffixe aléatoire (peer_id, sans l'octet de somme) ou de la key.
+	// Pattern: regexgen pattern of the random suffix (peer_id, without the checksum byte) or of the key.
 	Pattern string
-	// Checksum : "mod36" ou "".
+	// Checksum: "mod36" or "".
 	Checksum string
-	// Scope : portée de renouvellement déduite (process, torrent, session).
+	// Scope: deduced renewal scope (process, torrent, session).
 	Scope string
-	// ScopeConfidence : confiance dans la seule portée ; Confidence prend aussi
-	// en compte le préfixe et l'alphabet.
+	// ScopeConfidence: confidence in the scope alone; Confidence also takes
+	// the prefix and the alphabet into account.
 	ScopeConfidence Confidence
 	Confidence      Confidence
 	Samples         int
 }
 
-// scopeObs est une valeur (peer_id ou key) vue pour un torrent à un instant.
+// scopeObs is a value (peer_id or key) seen for a torrent at a point in time.
 type scopeObs struct {
 	at    time.Time
 	ih    [20]byte
@@ -53,10 +53,10 @@ type start struct {
 	value string
 }
 
-// waves regroupe les débuts de session (annonce « started », ou première
-// annonce vue d'un torrent) en vagues : deux débuts séparés de moins de gap
-// sont dans la même vague. Un redémarrage du client fait une vague de tous les
-// torrents ; une reprise d'un seul torrent fait une vague de taille 1.
+// waves groups session starts ("started" announce, or first
+// announce seen for a torrent) into waves: two starts less than gap apart
+// are in the same wave. A client restart makes a wave of all
+// torrents; resuming a single torrent makes a wave of size 1.
 func waves(starts []start, gap time.Duration) [][]start {
 	var out [][]start
 	for i, s := range starts {
@@ -68,15 +68,15 @@ func waves(starts []start, gap time.Duration) [][]start {
 	return out
 }
 
-// inferScope déduit la portée de renouvellement d'une valeur (peer_id ou key)
-// à partir de la façon dont elle change entre torrents, sessions et redémarrages.
+// inferScope deduces the renewal scope of a value (peer_id or key)
+// from how it changes between torrents, sessions and restarts.
 //
-//   - process : tous les torrents d'une même vague partagent la valeur ;
-//   - session : la valeur d'un torrent change quand on l'arrête puis le relance seul ;
-//   - torrent : elle ne change pas à cette reprise isolée.
+//   - process: all the torrents of a same wave share the value;
+//   - session: a torrent's value changes when it is stopped then restarted alone;
+//   - torrent: it does not change on this isolated resume.
 //
-// Sans reprise isolée dans la capture, session ne peut pas être exclue : torrent
-// est retenu avec une confiance moyenne ou basse.
+// Without an isolated resume in the capture, session cannot be ruled out: torrent
+// is retained with medium or low confidence.
 func inferScope(vs []scopeObs, gap time.Duration) (scope string, conf Confidence, note string) {
 	type session struct{ value string }
 	sessions := map[[20]byte][]*session{}
@@ -95,10 +95,10 @@ func inferScope(vs []scopeObs, gap time.Duration) (scope string, conf Confidence
 	}
 	if intra {
 		return emulation.ScopeTorrent, ConfLow,
-			"la valeur change au milieu d'une session d'annonce : renouvellement périodique ou aléatoire, non modélisé (ttlHours à renseigner à la main)"
+			"the value changes in the middle of an announce session: periodic or random renewal, not modeled (ttlHours to be filled in by hand)"
 	}
 	ws := waves(starts, gap)
-	size := map[start]int{} // taille de la vague de chaque début
+	size := map[start]int{} // size of the wave of each start
 	for _, w := range ws {
 		for _, s := range w {
 			size[s] = len(w)
@@ -122,7 +122,7 @@ func inferScope(vs []scopeObs, gap time.Duration) (scope string, conf Confidence
 	case multi > 0 && multiAllEqual:
 		return emulation.ScopeProcess, ConfHigh, ""
 	case multi == 0 && nT >= 2:
-		// Torrents ajoutés un par un : on compare leurs premières valeurs.
+		// Torrents added one by one: compare their first values.
 		first := starts[0].value
 		equal := true
 		for _, s := range starts[1:] {
@@ -131,7 +131,7 @@ func inferScope(vs []scopeObs, gap time.Duration) (scope string, conf Confidence
 			}
 		}
 		if equal {
-			return emulation.ScopeProcess, ConfMedium, "valeur identique pour tous les torrents mais aucune annonce simultanée observée"
+			return emulation.ScopeProcess, ConfMedium, "identical value for all torrents but no simultaneous announce observed"
 		}
 	}
 
@@ -167,12 +167,12 @@ func inferScope(vs []scopeObs, gap time.Duration) (scope string, conf Confidence
 	case torrentEv > 0 && sessionEv == 0:
 		return emulation.ScopeTorrent, ConfHigh, ""
 	case sessionEv > 0:
-		return emulation.ScopeTorrent, ConfLow, "comportements contradictoires entre torrents (certains renouvellent à la reprise, d'autres non)"
+		return emulation.ScopeTorrent, ConfLow, "contradictory behaviors between torrents (some renew on resume, others do not)"
 	case restartChanged > 0:
 		return emulation.ScopeTorrent, ConfMedium,
-			"la valeur change au redémarrage du client ; sans reprise isolée d'un seul torrent (pause puis reprise), la portée « session » ne peut pas être exclue"
+			"the value changes when the client restarts; without an isolated resume of a single torrent (pause then resume), the \"session\" scope cannot be ruled out"
 	}
-	return emulation.ScopeTorrent, ConfLow, "aucun torrent n'a été démarré deux fois : portée torrent supposée, process et session non exclues"
+	return emulation.ScopeTorrent, ConfLow, "no torrent was started twice: torrent scope assumed, process and session not ruled out"
 }
 
 func distinctIH(w []start) int {
@@ -183,10 +183,10 @@ func distinctIH(w []start) int {
 	return len(seen)
 }
 
-// classPattern écrit l'ensemble d'octets observés sous forme de classe regexgen.
-// Un groupe alphanumérique (0-9, a-z, A-Z) observé à plus de 75 % est pris en
-// entier ; sinon seuls les octets vus sont listés (ex. hexadécimal a-f). Tout
-// octet hors ASCII imprimable fait prendre tout l'intervalle \x00-\xff.
+// classPattern writes the set of observed bytes as a regexgen class.
+// An alphanumeric group (0-9, a-z, A-Z) observed in more than 75% is taken
+// whole; otherwise only the bytes seen are listed (e.g. hexadecimal a-f). Any
+// byte outside printable ASCII makes it take the whole \x00-\xff range.
 func classPattern(set map[byte]bool) string {
 	for b := range set {
 		if b <= 0x20 || b >= 0x7F {
@@ -243,8 +243,8 @@ func classChar(b byte) string {
 	return string(rune(b))
 }
 
-// confForAlphabet : confiance dans l'alphabet déduit, selon le nombre d'octets
-// observés par caractère distinct.
+// confForAlphabet: confidence in the deduced alphabet, according to the number of bytes
+// observed per distinct character.
 func confForAlphabet(samples, distinct int) Confidence {
 	switch {
 	case distinct == 0:
@@ -257,7 +257,7 @@ func confForAlphabet(samples, distinct int) Confidence {
 	return ConfLow
 }
 
-// azureusLike : « -XXnnnn- » sur 8 octets (convention d'empreinte la plus répandue).
+// azureusLike: "-XXnnnn-" over 8 bytes (the most widespread fingerprint convention).
 func azureusLike(b []byte) bool {
 	if len(b) < 8 || b[0] != '-' || b[7] != '-' {
 		return false
@@ -284,9 +284,9 @@ func commonPrefix(ids [][]byte) int {
 
 const mod36Pool = "0123456789abcdefghijklmnopqrstuvwxyz"
 
-// mod36Ok vérifie la somme de contrôle de Transmission : la somme des indices
-// (dans 0-9a-z) de tous les octets du suffixe, octet de somme compris, est
-// nulle modulo 36.
+// mod36Ok checks Transmission's checksum: the sum of the indices
+// (in 0-9a-z) of all the suffix bytes, checksum byte included, is
+// zero modulo 36.
 func mod36Ok(suffix []byte) bool {
 	total := 0
 	for _, b := range suffix {
@@ -299,14 +299,14 @@ func mod36Ok(suffix []byte) bool {
 	return total%36 == 0
 }
 
-// inferPeerID déduit préfixe, motif du suffixe, somme de contrôle et portée.
+// inferPeerID deduces prefix, suffix pattern, checksum and scope.
 func inferPeerID(obs []observation, gap time.Duration, add func(Finding)) (IdentityResult, error) {
 	var res IdentityResult
 	var ids [][]byte
 	var vs []scopeObs
 	for _, o := range obs {
 		if len(o.peerID) != emulation.PeerIDLen {
-			add(Finding{"peerId", ConfLow, fmt.Sprintf("peer_id de %d octets ignoré (20 attendus)", len(o.peerID))})
+			add(Finding{"peerId", ConfLow, fmt.Sprintf("peer_id of %d bytes ignored (20 expected)", len(o.peerID))})
 			continue
 		}
 		vs = append(vs, scopeObs{o.at, o.ih, o.event, string(o.peerID)})
@@ -315,7 +315,7 @@ func inferPeerID(obs []observation, gap time.Duration, add func(Finding)) (Ident
 		}
 	}
 	if len(ids) == 0 {
-		return res, fmt.Errorf("aucun peer_id de 20 octets dans la capture")
+		return res, fmt.Errorf("no 20-byte peer_id in the capture")
 	}
 	res.Samples = len(ids)
 
@@ -324,19 +324,19 @@ func inferPeerID(obs []observation, gap time.Duration, add func(Finding)) (Ident
 	switch {
 	case azureusLike(ids[0]) && plen >= 8:
 		if plen > 8 {
-			add(Finding{"peerId.prefix", ConfMedium, fmt.Sprintf("préfixe commun de %d octets, 8 retenus (empreinte « -XXnnnn- ») ; le reste est supposé aléatoire", plen)})
+			add(Finding{"peerId.prefix", ConfMedium, fmt.Sprintf("common prefix of %d bytes, 8 kept (\"-XXnnnn-\" fingerprint); the rest is assumed random", plen)})
 		}
 		plen = 8
 	case len(ids) < 3:
 		conf = ConfLow
-		add(Finding{"peerId.prefix", ConfLow, fmt.Sprintf("%d peer_id distinct(s) seulement : le préfixe de %d octets peut contenir du hasard", len(ids), plen)})
+		add(Finding{"peerId.prefix", ConfLow, fmt.Sprintf("only %d distinct peer_id(s): the %d-byte prefix may contain randomness", len(ids), plen)})
 	default:
 		conf = ConfMedium
-		add(Finding{"peerId.prefix", ConfMedium, fmt.Sprintf("pas d'empreinte « -XXnnnn- » : préfixe = partie commune (%d octets) des %d peer_id", plen, len(ids))})
+		add(Finding{"peerId.prefix", ConfMedium, fmt.Sprintf("no \"-XXnnnn-\" fingerprint: prefix = common part (%d bytes) of the %d peer_ids", plen, len(ids))})
 	}
 	res.Prefix = append([]byte(nil), ids[0][:plen]...)
 
-	// Somme de contrôle mod36 : vraie pour tous les peer_id et alphabet 0-9a-z.
+	// mod36 checksum: true for all peer_ids and alphabet 0-9a-z.
 	region := func(id []byte) []byte { return id[plen:] }
 	res.Checksum = ""
 	if len(ids) >= 2 && plen < emulation.PeerIDLen-1 {
@@ -368,16 +368,16 @@ func inferPeerID(obs []observation, gap time.Duration, add func(Finding)) (Ident
 		n--
 	}
 	if n <= 0 {
-		return res, fmt.Errorf("peer_id entièrement fixe (%d octets communs) : rien à tirer", plen)
+		return res, fmt.Errorf("peer_id entirely fixed (%d common bytes): nothing to draw", plen)
 	}
 	res.Pattern = fmt.Sprintf("%s{%d}", classPattern(set), n)
 	aconf := confForAlphabet(samples, len(set))
 	if strings.HasPrefix(res.Pattern, `[\x00-\xff]`) {
-		aconf = confForAlphabet(samples, 256/4) // octets quelconques : peu vérifiable
+		aconf = confForAlphabet(samples, 256/4) // arbitrary bytes: hard to verify
 	}
 	conf = minConf(conf, aconf)
 	if aconf != ConfHigh {
-		add(Finding{"peerId.suffix", aconf, fmt.Sprintf("alphabet du suffixe déduit de %d octets (%d caractères distincts) : %s ; compléter avec davantage de torrents si besoin", samples, len(set), res.Pattern)})
+		add(Finding{"peerId.suffix", aconf, fmt.Sprintf("suffix alphabet deduced from %d bytes (%d distinct characters): %s; complete with more torrents if needed", samples, len(set), res.Pattern)})
 	}
 
 	var note string
@@ -389,8 +389,8 @@ func inferPeerID(obs []observation, gap time.Duration, add func(Finding)) (Ident
 	return res, nil
 }
 
-// inferKey déduit le motif et la portée de la key. hexCaseKnown = false quand
-// les valeurs viennent de l'UDP (entier de 32 bits, casse inconnue).
+// inferKey deduces the pattern and scope of the key. hexCaseKnown = false when
+// the values come from UDP (32-bit integer, unknown case).
 func inferKey(obs []observation, gap time.Duration, hexCaseKnown bool, add func(Finding)) (IdentityResult, bool) {
 	var vs []scopeObs
 	var vals []string
@@ -421,16 +421,16 @@ func inferKey(obs []observation, gap time.Duration, hexCaseKnown bool, add func(
 	length := fmt.Sprintf("{%d}", minLen)
 	if minLen != maxLen {
 		length = fmt.Sprintf("{%d,%d}", minLen, maxLen)
-		add(Finding{"key", ConfMedium, fmt.Sprintf("longueur de la key variable (%d à %d)", minLen, maxLen)})
+		add(Finding{"key", ConfMedium, fmt.Sprintf("variable key length (%d to %d)", minLen, maxLen)})
 	}
 	res.Pattern = classPattern(set) + length
 	res.Confidence = confForAlphabet(samples, len(set))
 	if !hexCaseKnown {
 		res.Pattern = fmt.Sprintf("[0-9A-F]{%d}", minLen)
 		res.Confidence = ConfLow
-		add(Finding{"key.pattern", ConfLow, "key vue seulement en UDP (entier de 32 bits) : casse hexadécimale et alphabet non observables, [0-9A-F] supposé"})
+		add(Finding{"key.pattern", ConfLow, "key seen only over UDP (32-bit integer): hexadecimal case and alphabet not observable, [0-9A-F] assumed"})
 	} else if res.Confidence != ConfHigh {
-		add(Finding{"key.pattern", res.Confidence, fmt.Sprintf("alphabet de la key déduit de %d valeurs : %s", len(vals), res.Pattern)})
+		add(Finding{"key.pattern", res.Confidence, fmt.Sprintf("key alphabet deduced from %d values: %s", len(vals), res.Pattern)})
 	}
 	var note string
 	res.Scope, res.ScopeConfidence, note = inferScope(vs, gap)

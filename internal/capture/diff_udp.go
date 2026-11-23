@@ -14,22 +14,22 @@ import (
 	"seedmirage/internal/regexgen"
 )
 
-// udpOptionURLData : option BEP 41 « URLData ».
+// udpOptionURLData: BEP 41 "URLData" option.
 const udpOptionURLData = 2
 
-// DiffUDP compare une annonce UDP (BEP 15) capturée à celle que produirait le
-// profil pour le même torrent, le même événement et les mêmes compteurs.
-// Sont neutralisés : connection id, transaction id, peer_id et key (qui doivent
-// seulement respecter le motif du profil). Le reste (action, info_hash,
-// compteurs, événement, adresse IP à 0, num_want, port, options BEP 41) doit
-// être identique à l'octet près. Liste vide = identique à l'aléa près.
+// DiffUDP compares a captured UDP announce (BEP 15) to the one the
+// profile would produce for the same torrent, the same event and the same counters.
+// Neutralized: connection id, transaction id, peer_id and key (which only have to
+// respect the profile pattern). The rest (action, info_hash,
+// counters, event, IP address at 0, num_want, port, BEP 41 options) must
+// be identical to the byte. Empty list = identical up to randomness.
 //
-// opts.URLData : chemin + query de l'URL du tracker (ex. « /announce »), dont
-// le client envoie l'option BEP 41 quand ce n'est pas « / » et que le profil
-// l'annonce (udp.urlData, vrai par défaut) ; vide = aucune option.
+// opts.URLData: path + query of the tracker URL (e.g. "/announce"), whose
+// BEP 41 option the client sends when it is not "/" and the profile
+// announces it (udp.urlData, true by default); empty = no option.
 func DiffUDP(p *emulation.Profile, rec Record, opts DiffOptions) ([]Mismatch, error) {
 	if rec.Transport != TransportUDP {
-		return nil, fmt.Errorf("enregistrement %q : pas un paquet UDP", rec.Transport)
+		return nil, fmt.Errorf("record %q: not a UDP packet", rec.Transport)
 	}
 	raw, err := hex.DecodeString(rec.Packet)
 	if err != nil {
@@ -37,10 +37,10 @@ func DiffUDP(p *emulation.Profile, rec Record, opts DiffOptions) ([]Mismatch, er
 	}
 	a, ok := rec.UDPAnnounce()
 	if !ok {
-		return nil, fmt.Errorf("paquet UDP : pas une annonce BEP 15 (%d octets)", len(raw))
+		return nil, fmt.Errorf("UDP packet: not a BEP 15 announce (%d bytes)", len(raw))
 	}
 	clk := clock.NewFake(time.Unix(1_700_000_000, 0))
-	em, err := emulation.New(p, clk, rand.New(rand.NewPCG(1, 2)), emulation.Options{}) //nolint:gosec // valeurs neutralisées
+	em, err := emulation.New(p, clk, rand.New(rand.NewPCG(1, 2)), emulation.Options{}) //nolint:gosec // neutralized values
 	if err != nil {
 		return nil, err
 	}
@@ -70,13 +70,13 @@ func DiffUDP(p *emulation.Profile, rec Record, opts DiffOptions) ([]Mismatch, er
 	}
 	wantNW := int32(-1)
 	if ann.Numwant >= 0 {
-		wantNW = int32(min(ann.Numwant, 1<<30)) //nolint:gosec // borné
+		wantNW = int32(min(ann.Numwant, 1<<30)) //nolint:gosec // bounded
 	}
 	if a.Numwant != wantNW {
 		add("udp.numwant", fmt.Sprint(wantNW), fmt.Sprint(a.Numwant))
 	}
 	if a.Event > 3 {
-		add("udp.event", "0 à 3", fmt.Sprint(a.Event))
+		add("udp.event", "0 to 3", fmt.Sprint(a.Event))
 	}
 	var wantOpts []byte
 	if p.SendsUDPURLData() && opts.URLData != "" && opts.URLData != "/" {

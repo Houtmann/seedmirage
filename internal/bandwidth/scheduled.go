@@ -5,27 +5,27 @@ import (
 	"time"
 )
 
-// ScheduledModel enveloppe un SpeedModel et multiplie sa vitesse par un
-// coefficient horaire. Le coefficient hourly[h] est atteint à h:00
-// (heure locale de loc) ; entre deux heures il est interpolé linéairement, et
-// après 23:00 l'interpolation rejoint hourly[0] (passage de minuit). L'heure
-// vient uniquement de l'argument de Next (l'horloge injectée du Dispatcher).
+// ScheduledModel wraps a SpeedModel and multiplies its speed by an
+// hourly coefficient. The coefficient hourly[h] is reached at h:00
+// (local time of loc); between two hours it is linearly interpolated, and
+// after 23:00 the interpolation joins hourly[0] (midnight crossing). The time
+// comes only from the argument of Next (the Dispatcher's injected clock).
 //
-// Changement d'heure : le coefficient dépend de l'heure murale. À la
-// transition de printemps (02:00 -> 03:00) la courbe saute de l'heure 1 à
-// l'heure 3 sans passer par la valeur de 02:00 ; à l'automne l'heure 02:xx est
-// vécue deux fois, avec la même courbe. Aucune discontinuité d'`uploaded` n'en
-// résulte : seule la vitesse change, jamais les compteurs.
+// Time change: the coefficient depends on wall-clock time. At the
+// spring transition (02:00 -> 03:00) the curve jumps from hour 1 to
+// hour 3 without going through the 02:00 value; in autumn the 02:xx hour is
+// lived twice, with the same curve. No discontinuity of `uploaded` results:
+// only the speed changes, never the counters.
 type ScheduledModel struct {
 	inner  SpeedModel
 	hourly [24]float64
 	loc    *time.Location
 }
 
-// NewScheduledModel construit l'enveloppe. Les coefficients sont bornés à [0, 2].
+// NewScheduledModel builds the wrapper. Coefficients are bounded to [0, 2].
 func NewScheduledModel(inner SpeedModel, hourly [24]float64, loc *time.Location) (*ScheduledModel, error) {
 	if inner == nil {
-		return nil, errors.New("bandwidth: modèle de vitesse manquant")
+		return nil, errors.New("bandwidth: missing speed model")
 	}
 	if loc == nil {
 		loc = time.Local
@@ -36,7 +36,7 @@ func NewScheduledModel(inner SpeedModel, hourly [24]float64, loc *time.Location)
 	return &ScheduledModel{inner: inner, hourly: hourly, loc: loc}, nil
 }
 
-// Multiplier renvoie le coefficient à l'instant now.
+// Multiplier returns the coefficient at instant now.
 func (m *ScheduledModel) Multiplier(now time.Time) float64 {
 	t := now.In(m.loc)
 	h := t.Hour()
@@ -45,7 +45,7 @@ func (m *ScheduledModel) Multiplier(now time.Time) float64 {
 	return a + (b-a)*frac
 }
 
-// Next implémente SpeedModel.
+// Next implements SpeedModel.
 func (m *ScheduledModel) Next(now time.Time) int64 {
 	return int64(float64(m.inner.Next(now)) * m.Multiplier(now))
 }

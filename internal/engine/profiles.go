@@ -9,21 +9,21 @@ import (
 	"seedmirage/internal/emulation"
 )
 
-// ProfileChoice est un profil sélectionnable dans la configuration.
+// ProfileChoice is a profile selectable in the configuration.
 type ProfileChoice struct {
-	Name    string // valeur de Config.Profile
+	Name    string // value of Config.Profile
 	Family  string
 	Version string
-	// Released : date de sortie (AAAA-MM-JJ), Source : manual | capture.
+	// Released: release date (YYYY-MM-DD), Source: manual | capture.
 	Released string
 	Source   string
-	// Newest : version la plus récente de sa famille parmi les profils proposés.
+	// Newest: most recent version of its family among the offered profiles.
 	Newest bool
 }
 
-// ProfileChoices liste les profils utilisables : ceux du dossier clients/ puis
-// les embarqués absents de ce dossier. Triés par famille, puis du plus récent
-// au plus ancien. Un fichier illisible ou invalide est ignoré.
+// ProfileChoices lists the usable profiles: those of the clients/ directory then
+// the embedded ones absent from that directory. Sorted by family, then from newest
+// to oldest. An unreadable or invalid file is ignored.
 func (e *Engine) ProfileChoices() []ProfileChoice {
 	seen := map[string]bool{}
 	var out []ProfileChoice
@@ -38,7 +38,7 @@ func (e *Engine) ProfileChoices() []ProfileChoice {
 		files, _ := filepath.Glob(filepath.Join(e.clientsDir, "*.json"))
 		for _, f := range files {
 			name := strings.TrimSuffix(filepath.Base(f), ".json")
-			data, err := os.ReadFile(f) //nolint:gosec // fichiers du dossier clients/
+			data, err := os.ReadFile(f) //nolint:gosec // files of the clients/ directory
 			if err != nil {
 				continue
 			}
@@ -59,7 +59,7 @@ func (e *Engine) ProfileChoices() []ProfileChoice {
 		return emulation.CompareVersions(b.Version, a.Version)
 	})
 	for i := range out {
-		// Triés du plus récent au plus ancien dans chaque famille.
+		// Sorted from newest to oldest within each family.
 		out[i].Newest = i == 0 || out[i-1].Family != out[i].Family
 	}
 	return out

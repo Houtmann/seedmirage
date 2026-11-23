@@ -18,7 +18,7 @@ func baseJSON(t *testing.T) []byte {
 
 func TestParseRejects(t *testing.T) {
 	base := baseJSON(t)
-	// mutate décode le JSON de base en map, applique f, ré-encode.
+	// mutate decodes the base JSON into a map, applies f, re-encodes.
 	mutate := func(f func(m map[string]any)) []byte {
 		var m map[string]any
 		if err := json.Unmarshal(base, &m); err != nil {
@@ -38,80 +38,80 @@ func TestParseRejects(t *testing.T) {
 		data []byte
 		want string
 	}{
-		{"champ inconnu", mutate(func(m map[string]any) { m["surprise"] = 1 }), "unknown field"},
-		{"données après l'objet", append(append([]byte{}, base...), []byte(" {}")...), "après"},
+		{"unknown field", mutate(func(m map[string]any) { m["surprise"] = 1 }), "unknown field"},
+		{"data after the object", append(append([]byte{}, base...), []byte(" {}")...), "after"},
 		{"schema", mutate(func(m map[string]any) { m["schema"] = 2 }), "schema"},
-		{"name", mutate(func(m map[string]any) { m["name"] = "autre-1" }), "name"},
-		{"released", mutate(func(m map[string]any) { m["released"] = "hier" }), "released"},
+		{"name", mutate(func(m map[string]any) { m["name"] = "other-1" }), "name"},
+		{"released", mutate(func(m map[string]any) { m["released"] = "yesterday" }), "released"},
 		{"source", mutate(func(m map[string]any) { m["source"] = "imported" }), "source"},
-		{"references vides", mutate(func(m map[string]any) { m["references"] = []any{} }), "references"},
-		{"peer_id trop court", mutate(func(m map[string]any) {
+		{"empty references", mutate(func(m map[string]any) { m["references"] = []any{} }), "references"},
+		{"peer_id too short", mutate(func(m map[string]any) {
 			m["peerId"].(map[string]any)["suffix"] = "[a-z]{11}"
-		}), "octets"},
-		{"peer_id longueur variable", mutate(func(m map[string]any) {
+		}), "bytes"},
+		{"peer_id variable length", mutate(func(m map[string]any) {
 			m["peerId"].(map[string]any)["suffix"] = "[a-z]{11,12}"
-		}), "octets"},
-		{"suffixe non compilable", mutate(func(m map[string]any) {
+		}), "bytes"},
+		{"uncompilable suffix", mutate(func(m map[string]any) {
 			m["peerId"].(map[string]any)["suffix"] = "(["
 		}), "suffix"},
-		{"prefix et prefixHex", mutate(func(m map[string]any) {
+		{"prefix and prefixHex", mutate(func(m map[string]any) {
 			m["peerId"].(map[string]any)["prefixHex"] = "2d"
-		}), "exclusifs"},
-		{"portée inconnue", mutate(func(m map[string]any) {
-			m["peerId"].(map[string]any)["renewal"] = map[string]any{"scope": "toujours"}
+		}), "exclusive"},
+		{"unknown scope", mutate(func(m map[string]any) {
+			m["peerId"].(map[string]any)["renewal"] = map[string]any{"scope": "always"}
 		}), "scope"},
-		{"checksum inconnu", mutate(func(m map[string]any) {
+		{"unknown checksum", mutate(func(m map[string]any) {
 			m["peerId"].(map[string]any)["checksum"] = "crc"
 		}), "checksum"},
-		{"key motif invalide", mutate(func(m map[string]any) {
+		{"invalid key pattern", mutate(func(m map[string]any) {
 			m["key"].(map[string]any)["pattern"] = "(["
 		}), "key.pattern"},
 		{"hex", mutate(func(m map[string]any) { m["encoding"].(map[string]any)["hex"] = "mixed" }), "encoding.hex"},
-		{"keep alphanumérique", mutate(func(m map[string]any) { m["encoding"].(map[string]any)["keep"] = "a" }), "encoding.keep"},
-		{"keep pourcent", mutate(func(m map[string]any) { m["encoding"].(map[string]any)["keep"] = "%" }), "encoding.keep"},
-		{"paramètre en double", mutate(func(m map[string]any) {
+		{"alphanumeric keep", mutate(func(m map[string]any) { m["encoding"].(map[string]any)["keep"] = "a" }), "encoding.keep"},
+		{"percent keep", mutate(func(m map[string]any) { m["encoding"].(map[string]any)["keep"] = "%" }), "encoding.keep"},
+		{"duplicate parameter", mutate(func(m map[string]any) {
 			m["query"] = append(query(m), map[string]any{"name": "port", "value": "1"})
-		}), "double"},
-		{"variable inconnue", mutate(func(m map[string]any) {
+		}), "duplicate"},
+		{"unknown variable", mutate(func(m map[string]any) {
 			m["query"] = append(query(m), map[string]any{"name": "x", "value": "{nope}"})
-		}), "inconnue"},
-		{"omission inconnue", mutate(func(m map[string]any) {
-			m["query"] = append(query(m), map[string]any{"name": "x", "value": "1", "omit": []any{"jamais"}})
+		}), "unknown"},
+		{"unknown omission", mutate(func(m map[string]any) {
+			m["query"] = append(query(m), map[string]any{"name": "x", "value": "1", "omit": []any{"never"}})
 		}), "omission"},
-		{"event sans omission", mutate(func(m map[string]any) {
+		{"event without omission", mutate(func(m map[string]any) {
 			m["query"] = append(query(m), map[string]any{"name": "e2", "value": "{event}"})
-		}), "exige"},
-		{"gabarit non fermé", mutate(func(m map[string]any) {
+		}), "requires"},
+		{"unclosed template", mutate(func(m map[string]any) {
 			m["query"] = append(query(m), map[string]any{"name": "x", "value": "{port"})
-		}), "fermée"},
-		{"modificateur inconnu", mutate(func(m map[string]any) {
+		}), "unclosed"},
+		{"unknown modifier", mutate(func(m map[string]any) {
 			m["query"] = append(query(m), map[string]any{"name": "x", "value": "{port:hex}"})
-		}), "modificateur"},
+		}), "modifier"},
 		{"info_hash raw", mutate(func(m map[string]any) {
 			query(m)[0].(map[string]any)["value"] = "{info_hash:raw}"
 		}), "raw"},
-		{"sans info_hash", mutate(func(m map[string]any) { m["query"] = query(m)[1:] }), "info_hash"},
-		{"Host interdit", mutate(func(m map[string]any) {
+		{"without info_hash", mutate(func(m map[string]any) { m["query"] = query(m)[1:] }), "info_hash"},
+		{"Host forbidden", mutate(func(m map[string]any) {
 			m["headers"] = append(m["headers"].([]any), map[string]any{"name": "host", "value": "x"})
 		}), "Host"},
-		{"Host sans {host}", mutate(func(m map[string]any) {
+		{"Host without {host}", mutate(func(m map[string]any) {
 			m["headers"] = append(m["headers"].([]any), map[string]any{"name": "Host", "value": "{port}"})
 		}), "Host"},
-		{"en-tête en double", mutate(func(m map[string]any) {
+		{"duplicate header", mutate(func(m map[string]any) {
 			m["headers"] = append(m["headers"].([]any), map[string]any{"name": "user-agent", "value": "x"})
-		}), "double"},
-		{"numwant négatif", mutate(func(m map[string]any) { m["numwant"].(map[string]any)["started"] = -2 }), "numwant"},
-		{"numwant manquant", mutate(func(m map[string]any) { delete(m["numwant"].(map[string]any), "stopped") }), "numwant"},
-		{"numwant clé en trop", mutate(func(m map[string]any) { m["numwant"].(map[string]any)["paused"] = 1 }), "numwant"},
+		}), "duplicate"},
+		{"negative numwant", mutate(func(m map[string]any) { m["numwant"].(map[string]any)["started"] = -2 }), "numwant"},
+		{"missing numwant", mutate(func(m map[string]any) { delete(m["numwant"].(map[string]any), "stopped") }), "numwant"},
+		{"extra numwant key", mutate(func(m map[string]any) { m["numwant"].(map[string]any)["paused"] = 1 }), "numwant"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := Parse(c.data)
 			if err == nil {
-				t.Fatal("profil accepté")
+				t.Fatal("profile accepted")
 			}
 			if !strings.Contains(err.Error(), c.want) {
-				t.Errorf("erreur %q, attendu un message contenant %q", err, c.want)
+				t.Errorf("error %q, expected a message containing %q", err, c.want)
 			}
 		})
 	}
@@ -122,10 +122,10 @@ func TestKeyVariableNeedsKeyOrOmission(t *testing.T) {
 	if err := json.Unmarshal(baseJSON(t), &m); err != nil {
 		t.Fatal(err)
 	}
-	delete(m, "key") // le paramètre key utilise toujours {key}, sans omission
+	delete(m, "key") // the key parameter always uses {key}, without omission
 	data, _ := json.Marshal(m)
 	if _, err := Parse(data); err == nil || !strings.Contains(err.Error(), "no-key") {
-		t.Errorf("erreur : %v", err)
+		t.Errorf("error: %v", err)
 	}
 }
 
@@ -143,7 +143,7 @@ func TestPrefixHex(t *testing.T) {
 
 func TestNewRequiresDependencies(t *testing.T) {
 	if _, err := New(nil, nil, nil, Options{}); err == nil {
-		t.Error("New sans dépendances accepté")
+		t.Error("New without dependencies accepted")
 	}
 }
 
@@ -154,7 +154,7 @@ func TestParseTemplate(t *testing.T) {
 	}
 	for _, bad := range []string{"}", "{", "{}", "{a{b}", "{:raw}"} {
 		if _, err := parseTemplate(bad); err == nil {
-			t.Errorf("%q accepté", bad)
+			t.Errorf("%q accepted", bad)
 		}
 	}
 }

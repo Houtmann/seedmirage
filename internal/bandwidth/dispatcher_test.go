@@ -13,7 +13,7 @@ type constModel int64
 
 func (c constModel) Next(time.Time) int64 { return int64(c) }
 
-// stepModel renvoie une vitesse différente à chaque appel.
+// stepModel returns a different speed on each call.
 type stepModel struct {
 	mu sync.Mutex
 	n  int64
@@ -41,26 +41,26 @@ func TestProportionalExact(t *testing.T) {
 	d.UpdatePeers(h(2), 0, 3) // poids 3
 	clk.Advance(10 * time.Second)
 	if got := d.Stats(h(1)).Uploaded; got != 1000 {
-		t.Fatalf("t1 = %d, veut 1000", got)
+		t.Fatalf("t1 = %d, want 1000", got)
 	}
 	if got := d.Stats(h(2)).Uploaded; got != 3000 {
-		t.Fatalf("t2 = %d, veut 3000", got)
+		t.Fatalf("t2 = %d, want 3000", got)
 	}
 }
 
 func TestIrregularElapsedNoLoss(t *testing.T) {
-	// 7 o/s par torrent unique : 0,3 s puis 2,7 s → 21 octets exactement,
-	// avec des restes fractionnaires (7×0,3 = 2,1).
+	// 7 B/s for a single torrent: 0.3 s then 2.7 s → exactly 21 bytes,
+	// with fractional remainders (7×0.3 = 2.1).
 	d, clk := newTest(constModel(7))
 	d.Register(h(1))
 	d.UpdatePeers(h(1), 0, 5)
 	clk.Advance(300 * time.Millisecond)
 	if got := d.Stats(h(1)).Uploaded; got != 2 {
-		t.Fatalf("après 0,3 s = %d, veut 2", got)
+		t.Fatalf("after 0.3 s = %d, want 2", got)
 	}
 	clk.Advance(2700 * time.Millisecond)
 	if got := d.Stats(h(1)).Uploaded; got != 21 {
-		t.Fatalf("après 3 s = %d, veut 21", got)
+		t.Fatalf("after 3 s = %d, want 21", got)
 	}
 }
 
@@ -70,15 +70,15 @@ func TestFractionalRemainderOverManySmallSteps(t *testing.T) {
 	d.UpdatePeers(h(1), 0, 1)
 	var prev int64
 	for i := 0; i < 1000; i++ {
-		clk.Advance(1 * time.Millisecond) // 0,001 octet par pas
+		clk.Advance(1 * time.Millisecond) // 0.001 byte per step
 		got := d.Stats(h(1)).Uploaded
 		if got < prev {
-			t.Fatalf("uploaded a décru : %d -> %d", prev, got)
+			t.Fatalf("uploaded decreased: %d -> %d", prev, got)
 		}
 		prev = got
 	}
 	if prev != 1 {
-		t.Fatalf("1000×1 ms à 1 o/s = %d, veut 1", prev)
+		t.Fatalf("1000×1 ms at 1 B/s = %d, want 1", prev)
 	}
 }
 
@@ -86,24 +86,24 @@ func TestNoLeecherNoUpload(t *testing.T) {
 	d, clk := newTest(constModel(1000))
 	d.Register(h(1))
 	d.Register(h(2))
-	d.UpdatePeers(h(1), 5, 0) // aucun leecher
+	d.UpdatePeers(h(1), 5, 0) // no leecher
 	d.UpdatePeers(h(2), 0, 2)
 	clk.Advance(5 * time.Second)
 	if sp := d.Speeds()[h(1)]; sp != 0 {
-		t.Fatalf("vitesse sans leecher = %d", sp)
+		t.Fatalf("speed without leecher = %d", sp)
 	}
 	if got := d.Stats(h(1)).Uploaded; got != 0 {
-		t.Fatalf("compteur sans leecher = %d", got)
+		t.Fatalf("counter without leecher = %d", got)
 	}
 	if got := d.Stats(h(2)).Uploaded; got != 5000 {
-		t.Fatalf("seul torrent actif = %d, veut 5000", got)
+		t.Fatalf("single active torrent = %d, want 5000", got)
 	}
-	// le leecher part : compteur figé
+	// the leecher leaves: counter frozen
 	d.UpdatePeers(h(2), 3, 0)
 	frozen := d.Stats(h(2)).Uploaded
 	clk.Advance(time.Minute)
 	if got := d.Stats(h(2)).Uploaded; got != frozen {
-		t.Fatalf("compteur non figé : %d -> %d", frozen, got)
+		t.Fatalf("counter not frozen: %d -> %d", frozen, got)
 	}
 }
 
@@ -111,11 +111,11 @@ func TestSpeedChangeBilledAtOldSpeed(t *testing.T) {
 	d, clk := newTest(constModel(100))
 	d.Register(h(1))
 	d.UpdatePeers(h(1), 0, 1)
-	clk.Advance(2 * time.Second) // 200 à 100 o/s
+	clk.Advance(2 * time.Second) // 200 at 100 B/s
 	d.SetModel(constModel(300))
 	clk.Advance(1 * time.Second) // +300
 	if got := d.Stats(h(1)).Uploaded; got != 500 {
-		t.Fatalf("uploaded = %d, veut 500", got)
+		t.Fatalf("uploaded = %d, want 500", got)
 	}
 }
 
@@ -137,23 +137,23 @@ func TestAllocateSumExact(t *testing.T) {
 		for i, v := range got {
 			sum += v
 			if tc.weights[i] == 0 && v != 0 {
-				t.Fatalf("poids nul a reçu %d", v)
+				t.Fatalf("zero weight received %d", v)
 			}
 		}
 		if sum != tc.global {
 			t.Fatalf("allocate(%d,%v) somme %d (%v)", tc.global, tc.weights, sum, got)
 		}
 	}
-	// aucun poids : tout à 0
+	// no weight: all at 0
 	for _, v := range allocate(100, []uint64{0, 0}) {
 		if v != 0 {
-			t.Fatal("poids tous nuls : vitesse non nulle")
+			t.Fatal("all weights zero: non-zero speed")
 		}
 	}
-	// égalité de restes : départage par ordre d'entrée (déterministe)
+	// tied remainders: tie broken by input order (deterministic)
 	got := allocate(10, []uint64{1, 1, 1})
 	if got[0] != 4 || got[1] != 3 || got[2] != 3 {
-		t.Fatalf("départage inattendu : %v", got)
+		t.Fatalf("unexpected tie-break: %v", got)
 	}
 }
 
@@ -168,7 +168,7 @@ func TestDispatcherSpeedsSumToGlobal(t *testing.T) {
 		sum += s
 	}
 	if sum != 1001 {
-		t.Fatalf("somme = %d, veut 1001", sum)
+		t.Fatalf("somme = %d, want 1001", sum)
 	}
 }
 
@@ -179,18 +179,18 @@ func TestResetSessionAndUnregister(t *testing.T) {
 	clk.Advance(3 * time.Second)
 	d.ResetSession(h(1))
 	if got := d.Stats(h(1)).Uploaded; got != 0 {
-		t.Fatalf("après reset = %d", got)
+		t.Fatalf("after reset = %d", got)
 	}
 	clk.Advance(time.Second)
 	if got := d.Stats(h(1)).Uploaded; got != 10 {
-		t.Fatalf("après reset+1 s = %d", got)
+		t.Fatalf("after reset+1 s = %d", got)
 	}
 	d.Unregister(h(1))
 	if s := d.Stats(h(1)); s != (SeedStats{}) {
-		t.Fatalf("torrent retiré : %+v", s)
+		t.Fatalf("torrent removed: %+v", s)
 	}
 	if len(d.Speeds()) != 0 {
-		t.Fatal("Speeds non vide")
+		t.Fatal("Speeds not empty")
 	}
 }
 
@@ -200,16 +200,16 @@ func TestNotifyOnlyOnChangeAndOutsideLock(t *testing.T) {
 	var calls []map[Hash]int64
 	d = New(Config{Clock: clk, Model: constModel(100), OnSpeedsChanged: func(m map[Hash]int64) {
 		calls = append(calls, m)
-		// Si le callback tournait sous le verrou, ceci se bloquerait.
+		// If the callback ran under the lock, this would block.
 		_ = d.Speeds()
 		_ = d.Stats(h(1))
 	}})
-	d.Register(h(1))          // vitesse 0 : pas de changement
+	d.Register(h(1))          // speed 0: no change
 	d.UpdatePeers(h(1), 0, 2) // 0 -> 100
-	d.UpdatePeers(h(1), 1, 2) // reste 100 : pas de notification
+	d.UpdatePeers(h(1), 1, 2) // stays 100: no notification
 	d.UpdatePeers(h(1), 1, 0) // 100 -> 0
 	if len(calls) != 2 || calls[0][h(1)] != 100 || calls[1][h(1)] != 0 {
-		t.Fatalf("notifications inattendues : %v", calls)
+		t.Fatalf("unexpected notifications : %v", calls)
 	}
 }
 
@@ -229,19 +229,19 @@ func TestRunTicksAndStops(t *testing.T) {
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() { defer wg.Done(); _ = d.Run(ctx) }()
-	clk.BlockUntil(1) // ticker enregistré
+	clk.BlockUntil(1) // ticker registered
 
-	// Run lui-même recalcule au démarrage (vitesse change) : vider.
+	// Run itself recomputes at startup (speed changes): drain.
 	<-changed
 	clk.Advance(time.Second)
 	m := <-changed
 	if m[h(1)] == 0 {
-		t.Fatalf("tick sans recalcul : %v", m)
+		t.Fatalf("tick without recompute: %v", m)
 	}
 	cancel()
-	wg.Wait() // Run a bien rendu la main
+	wg.Wait() // Run did return
 	if clk.Waiting() != 0 {
-		t.Fatal("ticker non arrêté")
+		t.Fatal("ticker not stopped")
 	}
 }
 
@@ -261,7 +261,7 @@ func TestConcurrentAccess(t *testing.T) {
 				clk.Advance(10 * time.Millisecond)
 				u := d.Stats(hh).Uploaded
 				if u < prev {
-					t.Errorf("uploaded a décru : %d -> %d", prev, u)
+					t.Errorf("uploaded decreased: %d -> %d", prev, u)
 					return
 				}
 				prev = u

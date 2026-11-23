@@ -27,7 +27,7 @@ func TestSlowSubscriberNeverBlocksAndReportsDropped(t *testing.T) {
 	fast, cancelFast := b.Subscribe(100)
 	defer cancelFast()
 
-	// Aucun abonné ne lit pendant la publication : si Publish bloquait, ce test ne finirait pas.
+	// No subscriber reads during publication: if Publish blocked, this test would never finish.
 	for i := 0; i < 10; i++ {
 		b.Publish(Event{Type: AnnounceOK, Value: int64(i)})
 	}
@@ -58,7 +58,7 @@ func TestCancelClosesChannelAndIsIdempotent(t *testing.T) {
 	if _, ok := <-c; ok {
 		t.Error("channel not closed")
 	}
-	b.Publish(Event{Type: SeedStopped}) // pas de panique sur canal fermé
+	b.Publish(Event{Type: SeedStopped}) // no panic on a closed channel
 }
 
 func TestConcurrentPublishAndCancel(_ *testing.T) {

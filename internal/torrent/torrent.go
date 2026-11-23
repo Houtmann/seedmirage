@@ -1,9 +1,9 @@
-// Package torrent lit les fichiers .torrent (v1, v2 et hybrides) et en extrait
-// l'info_hash annoncé aux trackers, le nom, la taille et les trackers par tiers.
+// Package torrent reads .torrent files (v1, v2 and hybrid) and extracts the
+// info_hash announced to trackers, the name, the size and the trackers by tier.
 package torrent
 
 import (
-	"crypto/sha1" //nolint:gosec // SHA-1 imposé par BEP 3 pour l'info_hash
+	"crypto/sha1" //nolint:gosec // SHA-1 mandated by BEP 3 for the info_hash
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -16,48 +16,48 @@ import (
 	"seedmirage/internal/bencode"
 )
 
-// Erreurs sentinelles.
+// Sentinel errors.
 var (
-	// ErrInvalid : le fichier n'est pas un .torrent exploitable.
-	ErrInvalid = errors.New("torrent: fichier invalide")
-	// ErrNoTracker : aucun tracker http, https ou udp utilisable.
-	ErrNoTracker = errors.New("torrent: aucun tracker utilisable")
+	// ErrInvalid: the file is not a usable .torrent.
+	ErrInvalid = errors.New("torrent: invalid file")
+	// ErrNoTracker: no usable http, https or udp tracker.
+	ErrNoTracker = errors.New("torrent: no usable tracker")
 )
 
-// maxFileTreeDepth borne la récursion sur le « file tree » v2.
+// maxFileTreeDepth bounds the recursion over the v2 "file tree".
 const maxFileTreeDepth = bencode.MaxDepth
 
-// InfoHash est l'identifiant de 20 octets annoncé aux trackers.
+// InfoHash is the 20-byte identifier announced to trackers.
 type InfoHash [20]byte
 
-// Hex renvoie l'info_hash en hexadécimal minuscule.
+// Hex returns the info_hash as lowercase hexadecimal.
 func (h InfoHash) Hex() string { return hex.EncodeToString(h[:]) }
 
-// String renvoie l'info_hash en hexadécimal.
+// String returns the info_hash as hexadecimal.
 func (h InfoHash) String() string { return h.Hex() }
 
-// Torrent est la vue utile d'un fichier .torrent.
+// Torrent is the useful view of a .torrent file.
 type Torrent struct {
-	// InfoHash est annoncé aux trackers : SHA-1 du dict info (v1, hybride) ou
-	// SHA-256 tronqué à 20 octets (v2 pur, BEP 52).
+	// InfoHash is announced to trackers: SHA-1 of the info dict (v1, hybrid) or
+	// SHA-256 truncated to 20 bytes (pure v2, BEP 52).
 	InfoHash InfoHash
-	// InfoHashV2 est le SHA-256 complet pour les torrents v2 et hybrides.
+	// InfoHashV2 is the full SHA-256 for v2 and hybrid torrents.
 	InfoHashV2 *[32]byte
 	Name       string
-	// Size est la taille totale en octets, fichiers de padding inclus.
+	// Size is the total size in bytes, padding files included.
 	Size    int64
 	Private bool
-	// Tiers sont les trackers par tiers (BEP 12), dans l'ordre du fichier, sans doublon.
+	// Tiers are the trackers by tier (BEP 12), in file order, without duplicates.
 	Tiers [][]string
-	// Path est le chemin du fichier, renseigné par Load.
+	// Path is the file path, set by Load.
 	Path string
 }
 
-// Load lit et analyse un fichier .torrent.
+// Load reads and parses a .torrent file.
 func Load(path string) (*Torrent, error) {
-	b, err := os.ReadFile(path) //nolint:gosec // chemin fourni par l'appelant (dossier torrents/)
+	b, err := os.ReadFile(path) //nolint:gosec // path supplied by the caller (torrents/ folder)
 	if err != nil {
-		return nil, fmt.Errorf("lecture de %s: %w", path, err)
+		return nil, fmt.Errorf("reading %s: %w", path, err)
 	}
 	t, err := Parse(b)
 	if err != nil {
@@ -67,7 +67,7 @@ func Load(path string) (*Torrent, error) {
 	return t, nil
 }
 
-// Parse analyse le contenu d'un fichier .torrent.
+// Parse parses the contents of a .torrent file.
 func Parse(b []byte) (*Torrent, error) {
 	v, err := bencode.Decode(b)
 	if err != nil {
@@ -75,15 +75,15 @@ func Parse(b []byte) (*Torrent, error) {
 	}
 	root, ok := v.(bencode.Dict)
 	if !ok {
-		return nil, fmt.Errorf("%w: la racine n'est pas un dictionnaire", ErrInvalid)
+		return nil, fmt.Errorf("%w: root is not a dictionary", ErrInvalid)
 	}
 	info, ok := root.Dict("info")
 	if !ok {
-		return nil, fmt.Errorf("%w: dictionnaire info absent", ErrInvalid)
+		return nil, fmt.Errorf("%w: missing info dictionary", ErrInvalid)
 	}
 	raw, ok := root.RawValue("info")
 	if !ok || len(raw) == 0 {
-		return nil, fmt.Errorf("%w: dictionnaire info absent", ErrInvalid)
+		return nil, fmt.Errorf("%w: missing info dictionary", ErrInvalid)
 	}
 
 	t := &Torrent{}
@@ -125,35 +125,35 @@ func totalSize(info bencode.Dict, pureV2 bool) (int64, error) {
 	if pureV2 {
 		tree, ok := info.Dict("file tree")
 		if !ok {
-			return 0, fmt.Errorf("%w: file tree absent", ErrInvalid)
+			return 0, fmt.Errorf("%w: missing file tree", ErrInvalid)
 		}
 		return treeSize(tree, 0)
 	}
 	if n, ok := info.Int("length"); ok {
 		if n < 0 {
-			return 0, fmt.Errorf("%w: length négatif", ErrInvalid)
+			return 0, fmt.Errorf("%w: negative length", ErrInvalid)
 		}
 		return n, nil
 	}
 	files, ok := info.List("files")
 	if !ok {
-		return 0, fmt.Errorf("%w: ni length ni files", ErrInvalid)
+		return 0, fmt.Errorf("%w: neither length nor files", ErrInvalid)
 	}
 	var total int64
 	for i, f := range files {
 		fd, ok := f.(bencode.Dict)
 		if !ok {
-			return 0, fmt.Errorf("%w: files[%d] n'est pas un dictionnaire", ErrInvalid, i)
+			return 0, fmt.Errorf("%w: files[%d] is not a dictionary", ErrInvalid, i)
 		}
 		n, ok := fd.Int("length")
 		if !ok || n < 0 {
-			return 0, fmt.Errorf("%w: files[%d].length invalide", ErrInvalid, i)
+			return 0, fmt.Errorf("%w: invalid files[%d].length", ErrInvalid, i)
 		}
 		if total > maxSize-n {
-			return 0, fmt.Errorf("%w: taille totale hors limites", ErrInvalid)
+			return 0, fmt.Errorf("%w: total size out of range", ErrInvalid)
 		}
-		// Les fichiers de padding (attr contenant « p ») sont inclus : comme
-		// qBittorrent et Transmission pour `left`.
+		// Padding files (attr containing "p") are included: same as
+		// qBittorrent and Transmission for `left`.
 		total += n
 	}
 	return total, nil
@@ -161,25 +161,25 @@ func totalSize(info bencode.Dict, pureV2 bool) (int64, error) {
 
 const maxSize = int64(1<<63 - 1)
 
-// treeSize additionne les fichiers d'un « file tree » BEP 52 : un fichier est
-// un dictionnaire dont la clé vide "" porte {length, pieces root}.
+// treeSize sums the files of a BEP 52 "file tree": a file is
+// a dictionary whose empty key "" holds {length, pieces root}.
 func treeSize(tree bencode.Dict, depth int) (int64, error) {
 	if depth > maxFileTreeDepth {
-		return 0, fmt.Errorf("%w: file tree trop profond", ErrInvalid)
+		return 0, fmt.Errorf("%w: file tree too deep", ErrInvalid)
 	}
 	var total int64
 	for _, k := range tree.Keys {
 		sub, ok := tree.Values[k].(bencode.Dict)
 		if !ok {
-			return 0, fmt.Errorf("%w: file tree mal formé", ErrInvalid)
+			return 0, fmt.Errorf("%w: malformed file tree", ErrInvalid)
 		}
 		if k == "" {
 			n, ok := sub.Int("length")
 			if !ok || n < 0 {
-				return 0, fmt.Errorf("%w: length de fichier v2 invalide", ErrInvalid)
+				return 0, fmt.Errorf("%w: invalid v2 file length", ErrInvalid)
 			}
 			if total > maxSize-n {
-				return 0, fmt.Errorf("%w: taille totale hors limites", ErrInvalid)
+				return 0, fmt.Errorf("%w: total size out of range", ErrInvalid)
 			}
 			total += n
 			continue
@@ -189,15 +189,15 @@ func treeSize(tree bencode.Dict, depth int) (int64, error) {
 			return 0, err
 		}
 		if total > maxSize-n {
-			return 0, fmt.Errorf("%w: taille totale hors limites", ErrInvalid)
+			return 0, fmt.Errorf("%w: total size out of range", ErrInvalid)
 		}
 		total += n
 	}
 	return total, nil
 }
 
-// trackers construit les tiers BEP 12 : announce-list sinon [[announce]].
-// Les URLs ne sont jamais journalisées (elles peuvent contenir un passkey).
+// trackers builds the BEP 12 tiers: announce-list, otherwise [[announce]].
+// URLs are never logged (they may contain a passkey).
 func trackers(root bencode.Dict) [][]string {
 	seen := map[string]bool{}
 	var tiers [][]string
@@ -210,13 +210,13 @@ func trackers(root bencode.Dict) [][]string {
 		s := strings.TrimSpace(string(raw))
 		u, err := url.Parse(s)
 		if err != nil || u.Host == "" {
-			slog.Warn("tracker ignoré : URL invalide")
+			slog.Warn("tracker ignored: invalid URL")
 			return "", false
 		}
 		switch strings.ToLower(u.Scheme) {
 		case "http", "https", "udp":
 		default:
-			slog.Warn("tracker ignoré : schéma non pris en charge", "scheme", u.Scheme)
+			slog.Warn("tracker ignored: unsupported scheme", "scheme", u.Scheme)
 			return "", false
 		}
 		if seen[s] {

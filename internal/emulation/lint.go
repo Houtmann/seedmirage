@@ -10,34 +10,34 @@ import (
 	"strings"
 )
 
-// Niveaux d'un Finding.
+// Levels of a Finding.
 const (
-	// LevelError : le profil est inutilisable ou trahit le client.
+	// LevelError: the profile is unusable or betrays the client.
 	LevelError = "error"
-	// LevelWarn : le profil est valide mais atypique pour sa famille.
+	// LevelWarn: the profile is valid but atypical for its family.
 	LevelWarn = "warn"
 )
 
-// Codes des règles du linter.
+// Linter rule codes.
 const (
-	CodeParse          = "parse"            // JSON illisible ou champ inconnu
-	CodeInvalid        = "invalid"          // échec de Validate (règles de validation)
-	CodeHostHeader     = "host-header"      // en-tête Host dans le profil
-	CodeDuplicateParam = "duplicate-param"  // paramètre de query en double
-	CodeNoUserAgent    = "no-user-agent"    // aucun en-tête User-Agent
-	CodeUAVersion      = "ua-version"       // User-Agent sans la version du profil
-	CodePeerIDPrefix   = "peerid-prefix"    // préfixe de peer_id incohérent avec la version
-	CodeNumwant        = "numwant-atypical" // numwant inhabituel pour la famille
-	CodeAcceptEncoding = "accept-encoding"  // Accept-Encoding inhabituel pour la famille
-	CodeAcceptDecode   = "accept-decode"    // codage annoncé que le client HTTP ne sait pas décoder
-	CodeOutdated       = "outdated"         // beaucoup de versions plus récentes embarquées
+	CodeParse          = "parse"            // unreadable JSON or unknown field
+	CodeInvalid        = "invalid"          // Validate failure (validation rules)
+	CodeHostHeader     = "host-header"      // Host header in the profile
+	CodeDuplicateParam = "duplicate-param"  // duplicate query parameter
+	CodeNoUserAgent    = "no-user-agent"    // no User-Agent header
+	CodeUAVersion      = "ua-version"       // User-Agent without the profile version
+	CodePeerIDPrefix   = "peerid-prefix"    // peer_id prefix inconsistent with the version
+	CodeNumwant        = "numwant-atypical" // unusual numwant for the family
+	CodeAcceptEncoding = "accept-encoding"  // unusual Accept-Encoding for the family
+	CodeAcceptDecode   = "accept-decode"    // advertised coding the HTTP client cannot decode
+	CodeOutdated       = "outdated"         // many more recent versions embedded
 )
 
-// MaxVersionsBehind : un profil est signalé « outdated » quand au moins ce
-// nombre de profils embarqués de la même famille sont plus récents que lui.
+// MaxVersionsBehind is a profile is flagged "outdated" when at least this
+// number of embedded profiles of the same family are more recent than it.
 const MaxVersionsBehind = 2
 
-// Finding est un constat du linter.
+// Finding is a linter finding.
 type Finding struct {
 	Level   string
 	Code    string
@@ -46,22 +46,22 @@ type Finding struct {
 
 func (f Finding) String() string { return fmt.Sprintf("%s %s: %s", f.Level, f.Code, f.Message) }
 
-// HasError dit si un des constats est une erreur.
+// HasError reports whether any of the findings is an error.
 func HasError(fs []Finding) bool {
 	return slices.ContainsFunc(fs, func(f Finding) bool { return f.Level == LevelError })
 }
 
-// familyTraits décrit ce qu'on sait d'une famille de clients pour juger la
-// cohérence d'un profil. Les familles inconnues (captures de clients non
-// couverts) ne subissent que les règles génériques.
+// familyTraits describes what is known about a client family to judge the
+// consistency of a profile. Unknown families (captures of clients not
+// covered) only get the generic rules.
 type familyTraits struct {
-	// prefix calcule le préfixe de peer_id attendu pour une version
-	// (ok = false : la version ne se prête pas au calcul, règle sautée).
-	// nil : le préfixe ne dépend pas de la version du client.
+	// prefix computes the expected peer_id prefix for a version
+	// (ok = false: the version cannot be computed, rule skipped).
+	// nil: the prefix does not depend on the client version.
 	prefix func(version string) (string, bool)
-	// numwant : valeurs habituelles none, started, completed, stopped.
+	// numwant: usual values none, started, completed, stopped.
 	numwant [4]int
-	// acceptEncoding : valeur habituelle de l'en-tête ("" : la famille n'en envoie pas).
+	// acceptEncoding: usual value of the header ("": the family does not send one).
 	acceptEncoding string
 }
 
@@ -69,14 +69,14 @@ var families = map[string]familyTraits{
 	"qbittorrent":  {prefix: versionPrefix("-qB", "0-"), numwant: [4]int{200, 200, 200, 0}, acceptEncoding: "gzip"},
 	"deluge":       {prefix: versionPrefix("-DE", "s-"), numwant: [4]int{200, 200, 200, 0}, acceptEncoding: "gzip"},
 	"transmission": {prefix: versionPrefix("-TR", "0-"), numwant: [4]int{80, 80, 80, 0}, acceptEncoding: "deflate, gzip"},
-	// rTorrent : le préfixe est celui de libtorrent, pas de rTorrent.
+	// rTorrent: the prefix is libtorrent's, not rTorrent's.
 	"rtorrent": {numwant: [4]int{-1, -1, -1, -1}, acceptEncoding: "deflate, gzip"},
 }
 
-// versionPrefix fabrique le calcul « <début><trois chiffres><fin> » : les trois
-// premières composantes de la version, chacune sur un chiffre (« 3.00 » → 3, 0,
-// 0). Une composante hors 0-9 (Transmission 4.x passe en base 62 au-delà de 9)
-// rend le calcul impossible.
+// versionPrefix builds the "<start><three digits><end>" computation: the first
+// three components of the version, each on one digit ("3.00" → 3, 0,
+// 0). A component outside 0-9 (Transmission 4.x switches to base 62 past 9)
+// makes the computation impossible.
 func versionPrefix(start, end string) func(string) (string, bool) {
 	return func(version string) (string, bool) {
 		parts := strings.Split(version, ".")
@@ -98,8 +98,8 @@ func versionPrefix(start, end string) func(string) (string, bool) {
 	}
 }
 
-// LintData décode un profil JSON (champs inconnus refusés) et le passe à Lint.
-// Un JSON illisible donne un unique constat « parse ».
+// LintData decodes a JSON profile (unknown fields rejected) and passes it to Lint.
+// Unreadable JSON gives a single "parse" finding.
 func LintData(data []byte) []Finding {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -110,33 +110,33 @@ func LintData(data []byte) []Finding {
 	return Lint(&p)
 }
 
-// Lint vérifie un profil : règles de Validate puis cohérence avec ce
-// qu'on sait de sa famille. Les erreurs rendent le profil inutilisable ou
-// distinguable du vrai client ; les avertissements signalent un profil valide
-// mais atypique.
+// Lint checks a profile: Validate rules, then consistency with what
+// is known of its family. Errors make the profile unusable or
+// distinguishable from the real client; warnings flag a valid
+// but atypical profile.
 func Lint(p *Profile) []Finding {
 	if p == nil {
-		return []Finding{{LevelError, CodeInvalid, "profil nil"}}
+		return []Finding{{LevelError, CodeInvalid, "nil profile"}}
 	}
 	var out []Finding
 	add := func(level, code, format string, a ...any) {
 		out = append(out, Finding{level, code, fmt.Sprintf(format, a...)})
 	}
 
-	// Règles ciblées d'abord : elles donnent un code précis ; Validate ne
-	// parle alors pas une deuxième fois du même défaut.
+	// Targeted rules first: they give a precise code; Validate then
+	// does not report the same defect a second time.
 	specific := false
 	seenParam := map[string]bool{}
 	for _, q := range p.Query {
 		if seenParam[q.Name] {
-			add(LevelError, CodeDuplicateParam, "paramètre de query %q en double", q.Name)
+			add(LevelError, CodeDuplicateParam, "duplicate query parameter %q", q.Name)
 			specific = true
 		}
 		seenParam[q.Name] = true
 	}
 	for _, h := range p.Headers {
 		if strings.EqualFold(h.Name, "host") && h.Value != HostPlaceholder {
-			add(LevelError, CodeHostHeader, "l'en-tête Host est ajouté par le client HTTP : seule l'entrée de valeur %q (position de Host) est permise dans le profil", HostPlaceholder)
+			add(LevelError, CodeHostHeader, "the Host header is added by the HTTP client: only the entry with value %q (position of Host) is allowed in the profile", HostPlaceholder)
 			specific = true
 		}
 	}
@@ -151,15 +151,15 @@ func Lint(p *Profile) []Finding {
 	ua, hasUA := headerValue(p.Headers, "User-Agent")
 	switch {
 	case !hasUA:
-		add(LevelWarn, CodeNoUserAgent, "aucun en-tête User-Agent")
+		add(LevelWarn, CodeNoUserAgent, "no User-Agent header")
 	case p.Version != "" && !strings.Contains(ua, p.Version):
-		add(LevelError, CodeUAVersion, "User-Agent %q ne contient pas la version %q du profil", ua, p.Version)
+		add(LevelError, CodeUAVersion, "User-Agent %q does not contain the profile version %q", ua, p.Version)
 	}
 
 	if known && traits.prefix != nil {
 		if want, ok := traits.prefix(p.Version); ok {
 			if got, ok := peerIDPrefix(p.PeerID); ok && !strings.HasPrefix(got, want) {
-				add(LevelError, CodePeerIDPrefix, "préfixe de peer_id %q : %q attendu pour %s %s", got, want, p.Family, p.Version)
+				add(LevelError, CodePeerIDPrefix, "peer_id prefix %q: %q expected for %s %s", got, want, p.Family, p.Version)
 			}
 		}
 	}
@@ -175,7 +175,7 @@ func Lint(p *Profile) []Finding {
 			got[i] = v
 		}
 		if complete && got != traits.numwant {
-			add(LevelWarn, CodeNumwant, "numwant %v (none, started, completed, stopped) : %v habituel pour %s", got, traits.numwant, p.Family)
+			add(LevelWarn, CodeNumwant, "numwant %v (none, started, completed, stopped): %v usual for %s", got, traits.numwant, p.Family)
 		}
 	}
 
@@ -184,22 +184,22 @@ func Lint(p *Profile) []Finding {
 			c, _, _ = strings.Cut(c, ";")
 			c = strings.ToLower(strings.TrimSpace(c))
 			if c != "" && c != "gzip" && c != "deflate" && c != "identity" {
-				add(LevelWarn, CodeAcceptDecode, "Accept-Encoding annonce %q, que le client HTTP ne sait pas décoder", c)
+				add(LevelWarn, CodeAcceptDecode, "Accept-Encoding advertises %q, which the HTTP client cannot decode", c)
 			}
 		}
 		if known && ae != traits.acceptEncoding {
 			if traits.acceptEncoding == "" {
-				add(LevelWarn, CodeAcceptEncoding, "Accept-Encoding %q annoncé alors que %s n'en envoie pas", ae, p.Family)
+				add(LevelWarn, CodeAcceptEncoding, "Accept-Encoding %q advertised although %s does not send one", ae, p.Family)
 			} else {
-				add(LevelWarn, CodeAcceptEncoding, "Accept-Encoding %q : %q habituel pour %s", ae, traits.acceptEncoding, p.Family)
+				add(LevelWarn, CodeAcceptEncoding, "Accept-Encoding %q: %q usual for %s", ae, traits.acceptEncoding, p.Family)
 			}
 		}
 	} else if known && traits.acceptEncoding != "" {
-		add(LevelWarn, CodeAcceptEncoding, "Accept-Encoding absent : %q habituel pour %s", traits.acceptEncoding, p.Family)
+		add(LevelWarn, CodeAcceptEncoding, "Accept-Encoding absent: %q usual for %s", traits.acceptEncoding, p.Family)
 	}
 
 	if n := newerEmbedded(p); n >= MaxVersionsBehind {
-		add(LevelWarn, CodeOutdated, "%d versions plus récentes de %s sont embarquées", n, p.Family)
+		add(LevelWarn, CodeOutdated, "%d more recent versions of %s are embedded", n, p.Family)
 	}
 	return out
 }
@@ -213,7 +213,7 @@ func headerValue(hs []Header, name string) (string, bool) {
 	return "", false
 }
 
-// peerIDPrefix renvoie le préfixe littéral du peer_id (texte ou hexadécimal).
+// peerIDPrefix returns the literal peer_id prefix (text or hexadecimal).
 func peerIDPrefix(s PeerIDSpec) (string, bool) {
 	if s.PrefixHex != "" {
 		b, err := hex.DecodeString(s.PrefixHex)
@@ -222,8 +222,8 @@ func peerIDPrefix(s PeerIDSpec) (string, bool) {
 	return s.Prefix, true
 }
 
-// newerEmbedded compte les profils embarqués de la même famille dont la
-// version est strictement supérieure à celle de p.
+// newerEmbedded counts the embedded profiles of the same family whose
+// version is strictly greater than that of p.
 func newerEmbedded(p *Profile) int {
 	ents, err := embeddedSorted()
 	if err != nil {

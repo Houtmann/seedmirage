@@ -46,7 +46,7 @@ func TestOnlyWarnAndAboveKept_InnerStillGetsInfo(t *testing.T) {
 	}
 }
 
-// Avec un niveau principal « error », les warn atteignent quand même l'anneau mais pas le handler principal.
+// With a main level of "error", warn records still reach the ring but not the main handler.
 func TestWarnKeptEvenWhenMainLevelHigher(t *testing.T) {
 	ring := New(10)
 	lg, buf := newLogger(slog.LevelError, ring)

@@ -8,17 +8,17 @@ import (
 	"seedmirage/internal/emulation"
 )
 
-// encEvidence est ce qu'un ensemble de valeurs brutes (déjà vues dans la
-// query) dit de l'encodage en pourcentage du client.
+// encEvidence is what a set of raw values (already seen in the
+// query) says about the client's percent-encoding.
 type encEvidence struct {
-	raw        map[byte]bool // octets non alphanumériques vus tels quels
-	encoded    map[byte]bool // octets non alphanumériques vus en %XX
-	encAlnum   map[byte]bool // alphanumériques vus en %XX (non représentable)
-	upper      bool          // un chiffre hexadécimal A-F vu dans un %XX
-	lower      bool          // un chiffre hexadécimal a-f vu dans un %XX
+	raw        map[byte]bool // non-alphanumeric bytes seen as is
+	encoded    map[byte]bool // non-alphanumeric bytes seen as %XX
+	encAlnum   map[byte]bool // alphanumerics seen as %XX (not representable)
+	upper      bool          // an A-F hexadecimal digit seen in a %XX
+	lower      bool          // an a-f hexadecimal digit seen in a %XX
 	samples    int
 	malformed  bool
-	rawInvalid map[byte]bool // octets bruts impossibles dans une URL (espace, >= 0x7F, contrôle)
+	rawInvalid map[byte]bool // raw bytes impossible in a URL (space, >= 0x7F, control)
 }
 
 func newEvidence() *encEvidence {
@@ -32,7 +32,7 @@ func isAlnumByte(b byte) bool {
 	return b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
 }
 
-// add analyse une valeur brute (telle que reçue).
+// add analyzes a raw value (as received).
 func (e *encEvidence) add(rawValue string) {
 	e.samples++
 	for i := 0; i < len(rawValue); i++ {
@@ -69,7 +69,7 @@ func (e *encEvidence) add(rawValue string) {
 	}
 }
 
-// compatible : les deux ensembles de preuves peuvent venir du même encodeur.
+// compatible: the two sets of evidence can come from the same encoder.
 func (e *encEvidence) compatible(o *encEvidence) bool {
 	for b := range e.raw {
 		if o.encoded[b] {
@@ -106,13 +106,13 @@ func (e *encEvidence) merge(o *encEvidence) {
 	e.malformed = e.malformed || o.malformed
 }
 
-// selfConsistent : un même octet vu à la fois brut et encodé, ou les deux
-// casses d'hexadécimal, dans un même paramètre.
+// selfConsistent: a same byte seen both raw and encoded, or both
+// hexadecimal cases, in a same parameter.
 func (e *encEvidence) selfConsistent() bool { return e.compatible(e) }
 
-// encoding convertit les preuves en bloc « encoding » du profil, et liste les
-// octets ASCII imprimables non alphanumériques jamais observés (ni bruts ni
-// encodés) : le profil les encode par défaut, ce que la capture n'a pas prouvé.
+// encoding converts the evidence into the profile's "encoding" block, and lists the
+// printable non-alphanumeric ASCII bytes never observed (neither raw nor
+// encoded): the profile encodes them by default, which the capture did not prove.
 func (e *encEvidence) encoding() (enc emulation.Encoding, hexKnown bool, unseen []byte) {
 	keep := make([]byte, 0, len(e.raw))
 	for b := range e.raw {

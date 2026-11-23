@@ -1,9 +1,9 @@
-// Package bencode décode et encode le format bencode (BEP 3).
+// Package bencode decodes and encodes the bencode format (BEP 3).
 //
-// Les chaînes sont des octets bruts ([]byte), jamais des strings UTF-8. Le
-// décodeur conserve, pour chaque valeur de dictionnaire, les octets exacts
-// tels qu'ils apparaissent dans l'entrée : c'est indispensable pour calculer
-// l'info_hash d'un .torrent dont les clés ne seraient pas triées.
+// Strings are raw bytes ([]byte), never UTF-8 strings. For each dictionary
+// value, the decoder keeps the exact bytes as they appear in the input: this
+// is required to compute the info_hash of a .torrent whose keys are not
+// sorted.
 package bencode
 
 import (
@@ -15,21 +15,21 @@ import (
 )
 
 const (
-	// MaxDepth est la profondeur maximale d'imbrication (listes et dictionnaires).
+	// MaxDepth is the maximum nesting depth (lists and dictionaries).
 	MaxDepth = 64
-	// MaxSize est la taille maximale d'une entrée à décoder, en octets.
+	// MaxSize is the maximum size of an input to decode, in bytes.
 	MaxSize = 10 << 20
 )
 
-// Erreurs sentinelles, enveloppées dans *Error.
+// Sentinel errors, wrapped in *Error.
 var (
-	ErrSyntax   = errors.New("bencode: syntaxe invalide")
-	ErrTooDeep  = errors.New("bencode: imbrication trop profonde")
-	ErrTooLarge = errors.New("bencode: entrée trop volumineuse")
-	ErrTrailing = errors.New("bencode: données après la valeur racine")
+	ErrSyntax   = errors.New("bencode: invalid syntax")
+	ErrTooDeep  = errors.New("bencode: nesting too deep")
+	ErrTooLarge = errors.New("bencode: input too large")
+	ErrTrailing = errors.New("bencode: data after the root value")
 )
 
-// Error est une erreur de décodage localisée par un offset en octets.
+// Error is a decoding error located by a byte offset.
 type Error struct {
 	Offset int
 	Err    error
@@ -38,34 +38,34 @@ type Error struct {
 
 func (e *Error) Error() string {
 	if e.Msg == "" {
-		return fmt.Sprintf("%v à l'offset %d", e.Err, e.Offset)
+		return fmt.Sprintf("%v at offset %d", e.Err, e.Offset)
 	}
-	return fmt.Sprintf("%v à l'offset %d : %s", e.Err, e.Offset, e.Msg)
+	return fmt.Sprintf("%v at offset %d: %s", e.Err, e.Offset, e.Msg)
 }
 
-// Unwrap permet errors.Is(err, ErrSyntax) etc.
+// Unwrap enables errors.Is(err, ErrSyntax) etc.
 func (e *Error) Unwrap() error { return e.Err }
 
-// Value est l'une des valeurs Int, String, List ou Dict.
+// Value is one of Int, String, List or Dict.
 type Value interface{ isValue() }
 
-// Int est un entier bencode.
+// Int is a bencode integer.
 type Int int64
 
-// String est une chaîne d'octets bencode.
+// String is a bencode byte string.
 type String []byte
 
-// List est une liste bencode.
+// List is a bencode list.
 type List []Value
 
-// Dict est un dictionnaire bencode. Keys garde l'ordre du fichier ; Encode
-// émet toujours les clés triées (forme canonique).
+// Dict is a bencode dictionary. Keys keeps the file order; Encode
+// always emits sorted keys (canonical form).
 type Dict struct {
 	Keys   []string
 	Values map[string]Value
-	// Raw contient, pour chaque clé, les octets bruts de la valeur dans l'entrée
-	// décodée (nil pour un Dict construit à la main). Ce sont des sous-slices
-	// d'une copie unique de l'entrée, partagée par tout l'arbre : ne pas les modifier.
+	// Raw holds, for each key, the raw bytes of the value in the decoded
+	// input (nil for a hand-built Dict). They are sub-slices of a single copy
+	// of the input, shared by the whole tree: do not modify them.
 	Raw map[string][]byte
 }
 
@@ -74,7 +74,7 @@ func (String) isValue() {}
 func (List) isValue()   {}
 func (Dict) isValue()   {}
 
-// NewDict construit un Dict à partir d'une table clé -> valeur.
+// NewDict builds a Dict from a key -> value map.
 func NewDict(m map[string]Value) Dict {
 	d := Dict{Values: make(map[string]Value, len(m))}
 	for k, v := range m {
@@ -85,49 +85,49 @@ func NewDict(m map[string]Value) Dict {
 	return d
 }
 
-// Get renvoie la valeur d'une clé.
+// Get returns the value of a key.
 func (d Dict) Get(key string) (Value, bool) {
 	v, ok := d.Values[key]
 	return v, ok
 }
 
-// RawValue renvoie les octets bruts de la valeur d'une clé (ne pas modifier).
+// RawValue returns the raw bytes of a key's value (do not modify).
 func (d Dict) RawValue(key string) ([]byte, bool) {
 	r, ok := d.Raw[key]
 	return r, ok
 }
 
-// Int renvoie la valeur entière d'une clé.
+// Int returns the integer value of a key.
 func (d Dict) Int(key string) (int64, bool) {
 	v, ok := d.Values[key].(Int)
 	return int64(v), ok
 }
 
-// Bytes renvoie la valeur chaîne d'une clé.
+// Bytes returns the string value of a key.
 func (d Dict) Bytes(key string) ([]byte, bool) {
 	v, ok := d.Values[key].(String)
 	return []byte(v), ok
 }
 
-// List renvoie la valeur liste d'une clé.
+// List returns the list value of a key.
 func (d Dict) List(key string) (List, bool) {
 	v, ok := d.Values[key].(List)
 	return v, ok
 }
 
-// Dict renvoie la valeur dictionnaire d'une clé.
+// Dict returns the dictionary value of a key.
 func (d Dict) Dict(key string) (Dict, bool) {
 	v, ok := d.Values[key].(Dict)
 	return v, ok
 }
 
-// Decode décode une valeur racine unique ; toute donnée en trop est une erreur.
+// Decode decodes a single root value; any extra data is an error.
 func Decode(b []byte) (Value, error) {
 	if len(b) > MaxSize {
-		return nil, &Error{Offset: 0, Err: ErrTooLarge, Msg: fmt.Sprintf("%d octets (max %d)", len(b), MaxSize)}
+		return nil, &Error{Offset: 0, Err: ErrTooLarge, Msg: fmt.Sprintf("%d bytes (max %d)", len(b), MaxSize)}
 	}
-	// Une seule copie de l'entrée : Raw en référence des sous-slices (pas de
-	// recopie par niveau d'imbrication).
+	// A single copy of the input: Raw references sub-slices (no
+	// copy per nesting level).
 	p := &parser{b: append([]byte(nil), b...)}
 	v, err := p.value(1)
 	if err != nil {
@@ -150,7 +150,7 @@ func (p *parser) fail(off int, msg string) error {
 
 func (p *parser) value(depth int) (Value, error) {
 	if p.pos >= len(p.b) {
-		return nil, p.fail(p.pos, "fin de données inattendue")
+		return nil, p.fail(p.pos, "unexpected end of data")
 	}
 	switch c := p.b[p.pos]; {
 	case c == 'i':
@@ -162,7 +162,7 @@ func (p *parser) value(depth int) (Value, error) {
 	case c >= '0' && c <= '9':
 		return p.str()
 	default:
-		return nil, p.fail(p.pos, fmt.Sprintf("octet inattendu %q", c))
+		return nil, p.fail(p.pos, fmt.Sprintf("unexpected byte %q", c))
 	}
 }
 
@@ -171,7 +171,7 @@ func (p *parser) integer() (Value, error) {
 	p.pos++ // 'i'
 	end := bytes.IndexByte(p.b[p.pos:], 'e')
 	if end < 0 {
-		return nil, p.fail(start, "entier non terminé")
+		return nil, p.fail(start, "unterminated integer")
 	}
 	digits := p.b[p.pos : p.pos+end]
 	if err := checkInt(digits); err != nil {
@@ -179,7 +179,7 @@ func (p *parser) integer() (Value, error) {
 	}
 	n, err := strconv.ParseInt(string(digits), 10, 64)
 	if err != nil {
-		return nil, p.fail(start, "entier hors limites")
+		return nil, p.fail(start, "integer out of range")
 	}
 	p.pos += end + 1
 	return Int(n), nil
@@ -190,18 +190,18 @@ func checkInt(d []byte) error {
 	if len(s) > 0 && s[0] == '-' {
 		s = s[1:]
 		if len(s) > 0 && s[0] == '0' {
-			return errors.New("zéro négatif ou zéro initial")
+			return errors.New("negative zero or leading zero")
 		}
 	}
 	if len(s) == 0 {
-		return errors.New("entier vide")
+		return errors.New("empty integer")
 	}
 	if s[0] == '0' && len(s) > 1 {
-		return errors.New("zéro initial")
+		return errors.New("leading zero")
 	}
 	for _, c := range s {
 		if c < '0' || c > '9' {
-			return errors.New("caractère non numérique")
+			return errors.New("non-numeric character")
 		}
 	}
 	return nil
@@ -211,24 +211,24 @@ func (p *parser) str() (Value, error) {
 	start := p.pos
 	colon := bytes.IndexByte(p.b[p.pos:], ':')
 	if colon < 0 {
-		return nil, p.fail(start, "longueur de chaîne sans ':'")
+		return nil, p.fail(start, "string length without ':'")
 	}
 	digits := p.b[p.pos : p.pos+colon]
 	if len(digits) == 0 || (len(digits) > 1 && digits[0] == '0') {
-		return nil, p.fail(start, "longueur de chaîne mal formée")
+		return nil, p.fail(start, "malformed string length")
 	}
 	for _, c := range digits {
 		if c < '0' || c > '9' {
-			return nil, p.fail(start, "longueur de chaîne mal formée")
+			return nil, p.fail(start, "malformed string length")
 		}
 	}
 	n, err := strconv.ParseInt(string(digits), 10, 64)
 	if err != nil {
-		return nil, p.fail(start, "longueur de chaîne hors limites")
+		return nil, p.fail(start, "string length out of range")
 	}
 	bodyStart := p.pos + colon + 1
 	if n > int64(len(p.b)-bodyStart) {
-		return nil, p.fail(start, "longueur de chaîne supérieure aux données restantes")
+		return nil, p.fail(start, "string length greater than remaining data")
 	}
 	end := bodyStart + int(n)
 	out := make(String, int(n))
@@ -246,7 +246,7 @@ func (p *parser) list(depth int) (Value, error) {
 	out := List{}
 	for {
 		if p.pos >= len(p.b) {
-			return nil, p.fail(start, "liste non terminée")
+			return nil, p.fail(start, "unterminated list")
 		}
 		if p.b[p.pos] == 'e' {
 			p.pos++
@@ -269,7 +269,7 @@ func (p *parser) dict(depth int) (Value, error) {
 	d := Dict{Values: map[string]Value{}, Raw: map[string][]byte{}}
 	for {
 		if p.pos >= len(p.b) {
-			return nil, p.fail(start, "dictionnaire non terminé")
+			return nil, p.fail(start, "unterminated dictionary")
 		}
 		if p.b[p.pos] == 'e' {
 			p.pos++
@@ -277,7 +277,7 @@ func (p *parser) dict(depth int) (Value, error) {
 		}
 		keyOff := p.pos
 		if c := p.b[p.pos]; c < '0' || c > '9' {
-			return nil, p.fail(keyOff, "clé de dictionnaire non textuelle")
+			return nil, p.fail(keyOff, "non-string dictionary key")
 		}
 		kv, err := p.str()
 		if err != nil {
@@ -285,7 +285,7 @@ func (p *parser) dict(depth int) (Value, error) {
 		}
 		key := string(kv.(String))
 		if _, dup := d.Values[key]; dup {
-			return nil, p.fail(keyOff, "clé dupliquée")
+			return nil, p.fail(keyOff, "duplicate key")
 		}
 		valStart := p.pos
 		v, err := p.value(depth + 1)
@@ -298,8 +298,8 @@ func (p *parser) dict(depth int) (Value, error) {
 	}
 }
 
-// Encode produit la forme canonique (clés de dictionnaire triées par octets).
-// Une valeur nil ou de type inconnu n'émet aucun octet.
+// Encode produces the canonical form (dictionary keys sorted by bytes).
+// A nil value or one of unknown type emits no bytes.
 func Encode(v Value) []byte {
 	var buf bytes.Buffer
 	encode(&buf, v)

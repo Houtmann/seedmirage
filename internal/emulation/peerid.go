@@ -6,10 +6,10 @@ import (
 	"time"
 )
 
-// identity renvoie le peer_id et la key à utiliser pour (infoHash, event)
-// selon les portées du profil. Il tient l'état par torrent à jour et évince
-// les torrents inactifs depuis plus de IdleTTL (selon l'horloge injectée).
-// L'état et la source aléatoire sont protégés par e.mu.
+// identity returns the peer_id and key to use for (infoHash, event)
+// according to the profile scopes. It keeps the per-torrent state up to date and evicts
+// torrents idle for longer than IdleTTL (according to the injected clock).
+// The state and the random source are protected by e.mu.
 func (e *Emulator) identity(ih [20]byte, ev Event, private bool) (peerID []byte, key string, err error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -74,12 +74,12 @@ func (e *Emulator) newPeerID() ([]byte, error) {
 		return nil, err
 	}
 	if len(id) != PeerIDLen {
-		return nil, fmt.Errorf("peer_id de %d octets au lieu de %d", len(id), PeerIDLen)
+		return nil, fmt.Errorf("peer_id of %d bytes instead of %d", len(id), PeerIDLen)
 	}
 	return id, nil
 }
 
-// sweepLocked retire les états inactifs ; au plus un balayage par sweepEvery.
+// sweepLocked drops idle states; at most one sweep per sweepEvery.
 func (e *Emulator) sweepLocked(now time.Time) {
 	if now.Sub(e.swept) < sweepEvery {
 		return

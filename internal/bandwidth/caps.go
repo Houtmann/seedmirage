@@ -5,32 +5,32 @@ import (
 	"time"
 )
 
-// Valeurs par défaut des plafonds.
+// Default values of the caps.
 const (
-	// DefaultPerLeecherMax : débit maximal plausible vers un seul leecher (o/s).
+	// DefaultPerLeecherMax: maximum plausible rate towards a single leecher (B/s).
 	DefaultPerLeecherMax int64 = 500 * 1024
-	// DefaultSwarmShare : part maximale de la demande de l'essaim qu'on sert.
+	// DefaultSwarmShare: maximum share of the swarm's demand that we serve.
 	DefaultSwarmShare = 0.5
-	// DefaultInterval est l'intervalle d'annonce supposé tant que le tracker
-	// n'en a pas annoncé un.
+	// DefaultInterval is the assumed announce interval as long as the tracker
+	// has not announced one.
 	DefaultInterval = 1800 * time.Second
 )
 
-// Unlimited est le plafond d'un torrent qu'aucune règle ne borne.
+// Unlimited is the cap of a torrent that no rule bounds.
 const Unlimited = int64(math.MaxInt64)
 
-// Caps sont les plafonds de plausibilité. La valeur zéro n'applique aucun plafond.
+// Caps are the plausibility caps. The zero value applies no cap.
 type Caps struct {
-	// PerLeecherMax : débit maximal par leecher, en o/s (0 = pas de borne).
+	// PerLeecherMax: maximum rate per leecher, in B/s (0 = no bound).
 	PerLeecherMax int64
-	// LineMax : débit montant déclaré, en o/s, borne la somme des vitesses
-	// (0 = illimité).
+	// LineMax: declared upstream rate, in B/s, bounds the sum of speeds
+	// (0 = unlimited).
 	LineMax int64
-	// DailyRatioMax : upload des 24 dernières heures ≤ ratio × taille
-	// (0 = désactivé).
+	// DailyRatioMax: upload of the last 24 hours ≤ ratio × size
+	// (0 = disabled).
 	DailyRatioMax float64
-	// SwarmShare : part maximale de la demande de l'essaim, ]0,1]
-	// (0 = pas de borne de demande).
+	// SwarmShare: maximum share of the swarm's demand, ]0,1]
+	// (0 = no demand bound).
 	SwarmShare float64
 	// SwarmBudget enables the demand budget (see SwarmBudget): upload over the
 	// sliding window stays compatible with what the swarm could download.
@@ -40,28 +40,28 @@ type Caps struct {
 	SwarmProgress float64
 }
 
-// DefaultCaps renvoie les plafonds par défaut de la spécification.
+// DefaultCaps returns the default caps of the specification.
 func DefaultCaps() Caps {
 	return Caps{PerLeecherMax: DefaultPerLeecherMax, SwarmShare: DefaultSwarmShare}
 }
 
-// TorrentCap renvoie le plafond (o/s) d'un torrent :
+// TorrentCap returns the cap (B/s) of a torrent:
 //
 //	min( leechers × PerLeecherMax,
 //	     leechers × size × SwarmShare / interval,
-//	     reste du budget journalier / horizon )
+//	     remaining daily budget / horizon )
 //
-// size ≤ 0 (inconnue) désactive la borne de demande et le ratio journalier ;
-// interval ≤ 0 vaut DefaultInterval. uploaded24h est l'upload déjà fait sur
-// les 24 dernières heures ; horizon (≤ 0 : 1 s) est la durée sur laquelle le
-// budget restant est étalé, pour ne pas le dépasser entre deux recalculs.
-// Sans leecher le plafond est 0 (invariant 3). Fonction pure.
+// size ≤ 0 (unknown) disables the demand bound and the daily ratio;
+// interval ≤ 0 means DefaultInterval. uploaded24h is the upload already done over
+// the last 24 hours; horizon (≤ 0: 1 s) is the duration over which the
+// remaining budget is spread, so as not to exceed it between two recomputations.
+// Without leechers the cap is 0 (invariant 3). Pure function.
 func (c Caps) TorrentCap(leechers int, size int64, interval time.Duration, uploaded24h int64, horizon time.Duration) int64 {
 	if leechers <= 0 {
 		return 0
 	}
 	limit := Unlimited
-	l := int64(clampPeers(leechers)) //nolint:gosec // borné par maxPeers
+	l := int64(clampPeers(leechers)) //nolint:gosec // bounded by maxPeers
 	if c.PerLeecherMax > 0 {
 		limit = min(limit, mulSat(l, c.PerLeecherMax))
 	}
@@ -97,7 +97,7 @@ func mulSat(a, b int64) int64 {
 	return a * b
 }
 
-// floatToInt arrondit vers le bas en saturant (NaN → 0).
+// floatToInt rounds down while saturating (NaN → 0).
 func floatToInt(f float64) int64 {
 	switch {
 	case math.IsNaN(f) || f <= 0:
@@ -108,14 +108,14 @@ func floatToInt(f float64) int64 {
 	return int64(f)
 }
 
-// maxCapPasses borne le nombre de passes de redistribution.
+// maxCapPasses bounds the number of redistribution passes.
 const maxCapPasses = 5
 
-// allocateCapped répartit global proportionnellement à weights comme allocate,
-// sans qu'aucune part ne dépasse caps[i] ; l'excédent des torrents plafonnés
-// est redistribué aux autres, en au plus maxCapPasses passes. Les parts sont
-// entières ; la somme vaut global sauf si tout le monde est plafonné (ou si les
-// passes sont épuisées), jamais plus. Un poids nul ne reçoit rien.
+// allocateCapped distributes global proportionally to weights like allocate,
+// without any share exceeding caps[i]; the excess of capped torrents
+// is redistributed to the others, in at most maxCapPasses passes. Shares are
+// integers; the sum equals global unless everyone is capped (or if the
+// passes are exhausted), never more. A zero weight receives nothing.
 func allocateCapped(global int64, weights []uint64, caps []int64) []int64 {
 	out := make([]int64, len(weights))
 	active := append([]uint64(nil), weights...)
@@ -148,8 +148,8 @@ func allocateCapped(global int64, weights []uint64, caps []int64) []int64 {
 	return out
 }
 
-// window est l'historique d'upload d'un torrent sur 24 h, par buckets d'une
-// minute (anneau de 1440). Pur : l'heure est fournie par l'appelant.
+// window is a torrent's 24 h upload history, in buckets of one
+// minute (ring of 1440). Pure: the time is supplied by the caller.
 type window struct {
 	slots [windowMinutes]slot
 }
@@ -163,7 +163,7 @@ type slot struct {
 
 func minuteOf(t time.Time) int64 { return t.Unix() / 60 }
 
-// add enregistre n octets envoyés à l'instant now.
+// add records n bytes sent at instant now.
 func (w *window) add(now time.Time, n int64) {
 	if n <= 0 {
 		return
@@ -180,7 +180,7 @@ func (w *window) add(now time.Time, n int64) {
 	s.n += n
 }
 
-// sum renvoie l'upload des 24 dernières heures à l'instant now.
+// sum returns the upload of the last 24 hours at instant now.
 func (w *window) sum(now time.Time) int64 {
 	m := minuteOf(now)
 	var total int64

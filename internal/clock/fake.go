@@ -5,11 +5,11 @@ import (
 	"time"
 )
 
-// Fake est une horloge pilotée à la main, sûre en concurrence.
-// Aucune goroutine interne : tout se passe dans Advance, sous verrou.
+// Fake is a hand-driven clock, safe for concurrent use.
+// No internal goroutine: everything happens in Advance, under the lock.
 type Fake struct {
 	mu      sync.Mutex
-	cond    *sync.Cond // signalé à chaque changement du nombre de timers actifs
+	cond    *sync.Cond // signaled on every change in the number of active timers
 	now     time.Time
 	seq     uint64
 	waiters map[*fakeTimer]struct{} // timers/tickers actifs
@@ -17,27 +17,27 @@ type Fake struct {
 
 var _ Clock = (*Fake)(nil)
 
-// NewFake crée une horloge factice démarrant à start.
+// NewFake creates a fake clock starting at start.
 func NewFake(start time.Time) *Fake {
 	f := &Fake{now: start, waiters: make(map[*fakeTimer]struct{})}
 	f.cond = sync.NewCond(&f.mu)
 	return f
 }
 
-// Now renvoie l'heure factice courante.
+// Now returns the current fake time.
 func (f *Fake) Now() time.Time {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.now
 }
 
-// Since renvoie le temps factice écoulé depuis t.
+// Since returns the fake time elapsed since t.
 func (f *Fake) Since(t time.Time) time.Duration { return f.Now().Sub(t) }
 
-// After équivaut à NewTimer(d).C().
+// After is equivalent to NewTimer(d).C().
 func (f *Fake) After(d time.Duration) <-chan time.Time { return f.NewTimer(d).C() }
 
-// NewTimer crée un minuteur. Si d <= 0 il se déclenche immédiatement.
+// NewTimer creates a timer. If d <= 0 it fires immediately.
 func (f *Fake) NewTimer(d time.Duration) Timer {
 	t := &fakeTimer{f: f, ch: make(chan time.Time, 1)}
 	f.mu.Lock()
@@ -46,7 +46,7 @@ func (f *Fake) NewTimer(d time.Duration) Timer {
 	return t
 }
 
-// NewTicker crée un ticker de période d (> 0, sinon panique comme time.NewTicker).
+// NewTicker creates a ticker with period d (> 0, otherwise it panics like time.NewTicker).
 func (f *Fake) NewTicker(d time.Duration) Ticker {
 	if d <= 0 {
 		panic("clock: non-positive interval for NewTicker")
@@ -58,8 +58,8 @@ func (f *Fake) NewTicker(d time.Duration) Ticker {
 	return tickerView{t}
 }
 
-// BlockUntil bloque jusqu'à ce qu'au moins n timers/tickers soient en attente.
-// Sans attente active : réveil par sync.Cond.
+// BlockUntil blocks until at least n timers/tickers are pending.
+// No busy waiting: woken by sync.Cond.
 func (f *Fake) BlockUntil(n int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -68,17 +68,17 @@ func (f *Fake) BlockUntil(n int) {
 	}
 }
 
-// Waiting renvoie le nombre de timers/tickers actifs.
+// Waiting returns the number of active timers/tickers.
 func (f *Fake) Waiting() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return len(f.waiters)
 }
 
-// Advance avance l'horloge de d (d <= 0 : rien) et déclenche, dans l'ordre de
-// leur échéance (puis de leur création), tous les timers et ticks échus.
-// Pendant le déclenchement, Now() vaut l'échéance du timer en cours.
-// Les envois ne bloquent jamais (canaux tamponnés de 1).
+// Advance moves the clock forward by d (d <= 0: nothing) and fires, in order of
+// their deadline (then creation), all expired timers and ticks.
+// While firing, Now() equals the deadline of the current timer.
+// Sends never block (channels buffered to 1).
 func (f *Fake) Advance(d time.Duration) {
 	if d <= 0 {
 		return
@@ -121,7 +121,7 @@ type fakeTimer struct {
 	period time.Duration // > 0 : ticker
 }
 
-// arm programme le timer pour d ; f.mu doit être tenu.
+// arm schedules the timer for d; f.mu must be held.
 func (t *fakeTimer) arm(d time.Duration) {
 	f := t.f
 	f.seq++
@@ -135,7 +135,7 @@ func (t *fakeTimer) arm(d time.Duration) {
 	f.cond.Broadcast()
 }
 
-// send dépose v sans bloquer (le tick est perdu si le canal est plein).
+// send delivers v without blocking (the tick is lost if the channel is full).
 func (t *fakeTimer) send(v time.Time) {
 	select {
 	case t.ch <- v:
@@ -143,7 +143,7 @@ func (t *fakeTimer) send(v time.Time) {
 	}
 }
 
-// disarm retire le timer des actifs et vide le canal ; f.mu doit être tenu.
+// disarm removes the timer from the active ones and drains the channel; f.mu must be held.
 func (t *fakeTimer) disarm() bool {
 	_, active := t.f.waiters[t]
 	if active {
@@ -173,8 +173,8 @@ func (t *fakeTimer) Reset(d time.Duration) bool {
 	return was
 }
 
-// tickerView adapte un fakeTimer périodique à l'interface Ticker
-// (Stop sans valeur de retour, Reset change la période).
+// tickerView adapts a periodic fakeTimer to the Ticker interface
+// (Stop without a return value, Reset changes the period).
 type tickerView struct{ t *fakeTimer }
 
 func (v tickerView) C() <-chan time.Time { return v.t.ch }

@@ -10,22 +10,22 @@ import (
 	"seedmirage/internal/tracker"
 )
 
-// RecentAnnounces : taille de l'anneau des dernières annonces conservées par torrent.
+// RecentAnnounces is size of the ring of latest announces kept per torrent.
 const RecentAnnounces = 20
 
-// Status est l'état d'un torrent vu de l'UI.
+// Status is the state of a torrent as seen by the UI.
 type Status string
 
-// États d'un torrent.
+// Torrent states.
 const (
 	StatusActive   Status = "active"
 	StatusPending  Status = "pending"
 	StatusArchived Status = "archived"
 )
 
-// AnnounceRecord est le résultat d'une annonce (réussie ou échouée) ; Tracker
-// est une URL masquée. Err est le texte brut de l'erreur : l'appelant le
-// nettoie avant de l'afficher.
+// AnnounceRecord is the result of an announce (succeeded or failed); Tracker
+// is a redacted URL. Err is the raw error text: the caller
+// cleans it before displaying it.
 type AnnounceRecord struct {
 	At          time.Time
 	Event       string
@@ -38,7 +38,7 @@ type AnnounceRecord struct {
 	Consecutive int
 }
 
-// TrackerStatus : état d'un tracker d'un tier (URL masquée).
+// TrackerStatus is state of a tracker of a tier (redacted URL).
 type TrackerStatus struct {
 	URL         string
 	LastSuccess time.Time
@@ -46,61 +46,61 @@ type TrackerStatus struct {
 	LastError   string
 }
 
-// PendingInfo décrit un torrent de la bibliothèque qui n'est pas actif.
+// PendingInfo describes a library torrent that is not active.
 type PendingInfo struct {
 	InfoHash      torrent.InfoHash
 	Name          string
 	Size          int64
 	UploadedTotal int64
-	// SwarmKnown : Seeders et Leechers viennent du cache (scrape ou annonce récente).
+	// SwarmKnown: Seeders and Leechers come from the cache (scrape or recent announce).
 	SwarmKnown bool
 	Seeders    int
 	Leechers   int
 }
 
-// ArchivedInfo décrit un torrent archivé. Size et Private ne sont pas connus : le fichier a quitté la bibliothèque.
+// ArchivedInfo describes an archived torrent. Size and Private are not known: the file left the library.
 type ArchivedInfo struct {
-	InfoHash      string // hexadécimal
+	InfoHash      string // hexadecimal
 	Name          string
 	Reason        string
 	At            time.Time
 	UploadedTotal int64
 }
 
-// TorrentList regroupe tous les torrents connus. Active : même contenu que
-// Snapshot.Torrents ; LastError renseigné pour la liste.
+// TorrentList groups all known torrents. Active: same content as
+// Snapshot.Torrents; LastError filled for the list.
 type TorrentList struct {
 	Active   []TorrentInfo
 	Pending  []PendingInfo
-	Archived []ArchivedInfo // du plus récent au plus ancien
+	Archived []ArchivedInfo // from most recent to oldest
 }
 
-// TorrentDetail est le détail d'un torrent.
+// TorrentDetail is the detail of a torrent.
 type TorrentDetail struct {
 	Status   Status
 	InfoHash string
 	Name     string
 	Size     int64
 	Private  bool
-	// Info : compteurs et état de l'announcer (Status == StatusActive).
+	// Info: counters and announcer state (Status == StatusActive).
 	Info *TorrentInfo
-	// Tiers : trackers par tier (BEP 12) avec leur état ; vide pour un archivé.
+	// Tiers: trackers by tier (BEP 12) with their state; empty for an archived one.
 	Tiers [][]TrackerStatus
-	// Recent : les dernières annonces, de la plus récente à la plus ancienne.
+	// Recent: the latest announces, from most recent to oldest.
 	Recent          []AnnounceRecord
 	UploadedTotal   int64
 	DownloadedTotal int64
 	FirstSeen       time.Time
 	LastSeen        time.Time
-	// Archive : renseigné pour un torrent archivé.
+	// Archive: filled for an archived torrent.
 	Archive *ArchivedInfo
-	// LastError : dernière erreur d'annonce, vide après un succès.
+	// LastError: last announce error, empty after a success.
 	LastError string
 }
 
-// history : anneau des annonces d'un torrent et état par tracker (e.mu).
+// history: ring of a torrent's announces and per-tracker state (e.mu).
 type history struct {
-	ring     []AnnounceRecord // du plus ancien au plus récent, RecentAnnounces au plus
+	ring     []AnnounceRecord // from oldest to most recent, RecentAnnounces at most
 	trackers map[string]*TrackerStatus
 	lastErr  string
 }
@@ -146,7 +146,7 @@ func (e *Engine) recordAnnounce(h torrent.InfoHash, ev announce.Event) {
 	hi.ring = append(hi.ring, rec)
 }
 
-// infoOf construit le TorrentInfo d'un torrent actif (sans tenir mu).
+// infoOf builds the TorrentInfo of an active torrent (without holding mu).
 func (e *Engine) infoOf(s *seed, speed int64) TorrentInfo {
 	ds := e.disp.Stats(bandwidth.Hash(s.t.InfoHash))
 	return TorrentInfo{
@@ -156,7 +156,7 @@ func (e *Engine) infoOf(s *seed, speed int64) TorrentInfo {
 	}
 }
 
-// Torrents renvoie tous les torrents connus : actifs, en attente, archivés.
+// Torrents returns all known torrents: active, pending, archived.
 func (e *Engine) Torrents() TorrentList {
 	e.mu.Lock()
 	seeds := e.sortedSeedsLocked()
@@ -193,7 +193,7 @@ func (e *Engine) Torrents() TorrentList {
 	return out
 }
 
-// redactTiers renvoie les tiers d'un torrent avec des URL masquées.
+// redactTiers returns a torrent's tiers with redacted URLs.
 func redactTiers(tiers [][]string) [][]string {
 	out := make([][]string, len(tiers))
 	for i, tier := range tiers {
@@ -206,8 +206,8 @@ func redactTiers(tiers [][]string) [][]string {
 	return out
 }
 
-// TorrentDetail renvoie le détail du torrent d'info_hash hash (hexadécimal
-// minuscule) ; ok est faux s'il n'est ni actif, ni dans la bibliothèque, ni archivé.
+// TorrentDetail returns the detail of the torrent with info_hash hash (lowercase
+// hexadecimal); ok is false if it is neither active, nor in the library, nor archived.
 func (e *Engine) TorrentDetail(hash string) (TorrentDetail, bool) {
 	var d TorrentDetail
 	var tiers [][]string

@@ -13,7 +13,7 @@ func x509PoolOf(srv *httptest.Server) *x509.CertPool {
 }
 
 func TestRedactURL(t *testing.T) {
-	for in, want := range map[string]string{ //nolint:gosec // faux secrets de test
+	for in, want := range map[string]string{ //nolint:gosec // fake test secrets
 		"http://t.example/announce":                                           "http://t.example/announce",
 		"http://t.example:8080/0123456789abcdef0123456789abcdef/announce":     "http://t.example:8080/REDACTED/announce",
 		"https://t.example/announce?passkey=abc&info=1":                       "https://t.example/announce?passkey=REDACTED&info=1",

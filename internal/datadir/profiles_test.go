@@ -36,7 +36,7 @@ func TestInstallEmbeddedProfilesFresh(t *testing.T) {
 	m := manifest(t, dir)
 	names := emulation.EmbeddedNames()
 	if len(names) < 5 || len(m) != len(names) {
-		t.Fatalf("%d profils, manifeste de %d entrées", len(names), len(m))
+		t.Fatalf("%d profiles, manifest of %d entries", len(names), len(m))
 	}
 	for _, n := range names {
 		want, err := emulation.EmbeddedData(n)
@@ -45,20 +45,20 @@ func TestInstallEmbeddedProfilesFresh(t *testing.T) {
 		}
 		got := readFile(t, filepath.Join(dir, n+".json"))
 		if got != string(want) {
-			t.Errorf("%s : contenu installé différent de l'embarqué", n)
+			t.Errorf("%s: installed content differs from the embedded one", n)
 		}
 		if m[n+".json"] != hashHex(want) {
-			t.Errorf("%s : hash du manifeste faux", n)
+			t.Errorf("%s: wrong manifest hash", n)
 		}
-		// Le fichier installé est un profil valide.
+		// The installed file is a valid profile.
 		if _, err := emulation.Parse([]byte(got)); err != nil {
 			t.Errorf("%s : %v", n, err)
 		}
 	}
-	// Pas de fichier temporaire oublié.
+	// No leftover temporary file.
 	ents, _ := os.ReadDir(dir)
 	if len(ents) != len(names)+1 {
-		t.Errorf("%d fichiers dans clients/, attendu %d", len(ents), len(names)+1)
+		t.Errorf("%d files in clients/, expected %d", len(ents), len(names)+1)
 	}
 }
 
@@ -77,11 +77,11 @@ func TestInstallIsIdempotent(t *testing.T) {
 	}
 	after, _ := os.Stat(mpath)
 	if !after.ModTime().Equal(before.ModTime()) {
-		t.Error("manifeste réécrit sans changement")
+		t.Error("manifest rewritten without change")
 	}
 }
 
-// Profil installé par une version précédente et non modifié : mis à jour.
+// Profile installed by a previous version and not modified: updated.
 func TestInstallUpdatesUnmodifiedProfile(t *testing.T) {
 	dir := t.TempDir()
 	v1 := []byte(`{"v":1}`)
@@ -93,21 +93,21 @@ func TestInstallUpdatesUnmodifiedProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := readFile(t, filepath.Join(dir, "a.json")); got != string(v2) {
-		t.Errorf("profil non modifié non mis à jour : %s", got)
+		t.Errorf("unmodified profile not updated: %s", got)
 	}
 	if manifest(t, dir)["a.json"] != hashHex(v2) {
-		t.Error("manifeste non mis à jour")
+		t.Error("manifest not updated")
 	}
 }
 
-// Profil modifié par l'utilisateur : jamais écrasé, ni maintenant ni plus tard.
+// Profile modified by the user: never overwritten, neither now nor later.
 func TestInstallKeepsUserModifiedProfile(t *testing.T) {
 	dir := t.TempDir()
 	v1, v2, v3 := []byte(`{"v":1}`), []byte(`{"v":2}`), []byte(`{"v":3}`)
 	if err := installProfiles(dir, map[string][]byte{"a.json": v1, "b.json": v1}); err != nil {
 		t.Fatal(err)
 	}
-	mine := []byte(`{"v":"à moi"}`)
+	mine := []byte(`{"v":"mine"}`)
 	if err := os.WriteFile(filepath.Join(dir, "a.json"), mine, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -116,19 +116,19 @@ func TestInstallKeepsUserModifiedProfile(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got := readFile(t, filepath.Join(dir, "a.json")); got != string(mine) {
-			t.Fatalf("profil modifié écrasé : %s", got)
+			t.Fatalf("modified profile overwritten: %s", got)
 		}
-		// Le profil voisin non modifié continue d'être mis à jour.
+		// The neighboring unmodified profile keeps being updated.
 		if got := readFile(t, filepath.Join(dir, "b.json")); got != string(v) {
-			t.Fatalf("profil non modifié non mis à jour : %s", got)
+			t.Fatalf("unmodified profile not updated: %s", got)
 		}
 	}
 }
 
-// Un fichier de même nom qu'on n'a pas installé (pas d'entrée au manifeste) n'est jamais écrasé.
+// A file of the same name that we did not install (no manifest entry) is never overwritten.
 func TestInstallKeepsForeignFile(t *testing.T) {
 	dir := t.TempDir()
-	mine := []byte(`{"v":"à moi"}`)
+	mine := []byte(`{"v":"mine"}`)
 	if err := os.WriteFile(filepath.Join(dir, "a.json"), mine, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -136,34 +136,34 @@ func TestInstallKeepsForeignFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := readFile(t, filepath.Join(dir, "a.json")); got != string(mine) {
-		t.Errorf("fichier étranger écrasé : %s", got)
+		t.Errorf("foreign file overwritten: %s", got)
 	}
 	if _, ok := manifest(t, dir)["a.json"]; ok {
-		t.Error("fichier étranger inscrit au manifeste")
+		t.Error("foreign file recorded in the manifest")
 	}
 }
 
-// Un manifeste illisible est ignoré : rien n'est écrasé, tout ce qui manque est copié.
+// An unreadable manifest is ignored: nothing is overwritten, everything missing is copied.
 func TestInstallCorruptManifest(t *testing.T) {
 	dir := t.TempDir()
 	if err := installProfiles(dir, map[string][]byte{"a.json": []byte(`{"v":1}`)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, EmbeddedManifest), []byte("pas du json"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, EmbeddedManifest), []byte("not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := installProfiles(dir, map[string][]byte{"a.json": []byte(`{"v":2}`), "b.json": []byte(`{"v":2}`)}); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, filepath.Join(dir, "a.json")); got != `{"v":1}` {
-		t.Errorf("a.json écrasé : %s", got)
+		t.Errorf("a.json overwritten: %s", got)
 	}
 	if got := readFile(t, filepath.Join(dir, "b.json")); got != `{"v":2}` {
-		t.Errorf("b.json non installé : %s", got)
+		t.Errorf("b.json not installed: %s", got)
 	}
 }
 
-// Un profil qui n'est plus embarqué quitte le manifeste mais son fichier reste.
+// A profile that is no longer embedded leaves the manifest but its file remains.
 func TestInstallDropsRemovedProfileFromManifest(t *testing.T) {
 	dir := t.TempDir()
 	if err := installProfiles(dir, map[string][]byte{"a.json": []byte("1"), "gone.json": []byte("1")}); err != nil {
@@ -173,14 +173,14 @@ func TestInstallDropsRemovedProfileFromManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, ok := manifest(t, dir)["gone.json"]; ok {
-		t.Error("entrée périmée conservée")
+		t.Error("stale entry kept")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "gone.json")); err != nil {
-		t.Errorf("fichier supprimé : %v", err)
+		t.Errorf("file deleted: %v", err)
 	}
 }
 
-// Ensure installe les profils embarqués dans clients/ et la config pointe sur le qBittorrent le plus récent.
+// Ensure installs the embedded profiles into clients/ and the config points to the most recent qBittorrent.
 func TestEnsureInstallsProfilesAndDefaultProfile(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "data")
 	l, err := Ensure(root)
@@ -189,7 +189,7 @@ func TestEnsureInstallsProfilesAndDefaultProfile(t *testing.T) {
 	}
 	for _, n := range emulation.EmbeddedNames() {
 		if _, err := os.Stat(filepath.Join(l.Clients, n+".json")); err != nil {
-			t.Errorf("%s non installé : %v", n, err)
+			t.Errorf("%s not installed: %v", n, err)
 		}
 	}
 	latest, err := emulation.LatestEmbedded("qbittorrent")
@@ -197,7 +197,7 @@ func TestEnsureInstallsProfilesAndDefaultProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(l.Clients, latest+".json")); err != nil {
-		t.Errorf("profil par défaut %s absent de clients/ : %v", latest, err)
+		t.Errorf("default profile %s missing from clients/: %v", latest, err)
 	}
 	if got := readFile(t, l.Config); !strings.Contains(got, `"profile": "`+latest+`"`) {
 		t.Errorf("config.json : %s", got)

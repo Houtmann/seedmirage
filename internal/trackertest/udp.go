@@ -15,34 +15,34 @@ const (
 	UDPActionError    uint32 = 3
 )
 
-// UDPPacket est un datagramme reçu, tel quel.
+// UDPPacket is a received datagram, as is.
 type UDPPacket struct {
 	Raw    []byte
-	Action uint32 // 0xFFFFFFFF si le paquet est trop court pour porter une action
-	// ConnectionID n'a de sens que pour announce et scrape (premiers 8 octets).
+	Action uint32 // 0xFFFFFFFF if the packet is too short to carry an action
+	// ConnectionID only makes sense for announce and scrape (first 8 bytes).
 	ConnectionID  uint64
 	TransactionID uint32
 }
 
-// UDPAnnounceReply est la réponse scriptée à une annonce.
+// UDPAnnounceReply is the scripted response to an announce.
 type UDPAnnounceReply struct {
 	Interval, Leechers, Seeders uint32
-	// Peers : pairs compacts bruts (6 octets IPv4 ou 18 octets IPv6 chacun), optionnels.
+	// Peers: raw compact peers (6 bytes IPv4 or 18 bytes IPv6 each), optional.
 	Peers []byte
 }
 
-// UDPScrapeEntry est une entrée de réponse de scrape.
+// UDPScrapeEntry is an entry of a scrape response.
 type UDPScrapeEntry struct {
 	Seeders, Completed, Leechers uint32
 }
 
-// UDPTracker est un tracker UDP factice (connect, announce, scrape, erreur).
+// UDPTracker is a fake UDP tracker (connect, announce, scrape, error).
 type UDPTracker struct {
 	t    TB // nil hors tests (ListenUDP)
 	conn *net.UDPConn
 
 	mu         sync.Mutex
-	cond       *sync.Cond // signalé à chaque paquet reçu
+	cond       *sync.Cond // signaled on each received packet
 	pkts       []UDPPacket
 	drop       int
 	errMsg     string
@@ -57,7 +57,7 @@ type UDPTracker struct {
 	wg sync.WaitGroup
 }
 
-// NewUDP démarre un tracker sur 127.0.0.1 (port libre) arrêté par t.Cleanup.
+// NewUDP starts a tracker on 127.0.0.1 (free port) stopped by t.Cleanup.
 func NewUDP(t TB) *UDPTracker {
 	t.Helper()
 	u, err := ListenUDP("127.0.0.1:0")
@@ -70,8 +70,8 @@ func NewUDP(t TB) *UDPTracker {
 	return u
 }
 
-// ListenUDP démarre un tracker UDP sur addr (mode capture, hors tests) ; l'appelant
-// doit appeler Close.
+// ListenUDP starts a UDP tracker on addr (capture mode, outside tests); the caller
+// must call Close.
 func ListenUDP(addr string) (*UDPTracker, error) {
 	ua, err := net.ResolveUDPAddr("udp", addr)
 	if err != nil {
@@ -94,27 +94,27 @@ func ListenUDP(addr string) (*UDPTracker, error) {
 	return u, nil
 }
 
-// OnPacket enregistre un rappel appelé pour chaque datagramme reçu, dans
-// l'ordre, le verrou du tracker tenu : il ne doit pas rappeler le tracker.
+// OnPacket registers a callback called for each received datagram, in
+// order, with the tracker lock held: it must not call back into the tracker.
 func (u *UDPTracker) OnPacket(fn func(UDPPacket)) {
 	u.mu.Lock()
 	u.onPacket = fn
 	u.mu.Unlock()
 }
 
-// Addr renvoie « 127.0.0.1:port ».
+// Addr returns "127.0.0.1:port".
 func (u *UDPTracker) Addr() string { return u.conn.LocalAddr().String() }
 
-// URL renvoie udp://127.0.0.1:port suivi de path (ex. « /announce »).
+// URL returns udp://127.0.0.1:port followed by path (e.g. "/announce").
 func (u *UDPTracker) URL(path string) string {
 	_, port, _ := net.SplitHostPort(u.Addr())
 	if _, err := strconv.Atoi(port); err != nil {
-		u.t.Fatalf("trackertest: port udp invalide %q", port)
+		u.t.Fatalf("trackertest: invalid udp port %q", port)
 	}
 	return "udp://127.0.0.1:" + port + path
 }
 
-// Close arrête le tracker et attend sa goroutine. Idempotent.
+// Close stops the tracker and waits for its goroutine. Idempotent.
 func (u *UDPTracker) Close() {
 	u.mu.Lock()
 	if u.closed {
@@ -128,44 +128,44 @@ func (u *UDPTracker) Close() {
 	u.wg.Wait()
 }
 
-// Drop ignore (sans répondre) les n prochains paquets reçus, tous types confondus.
+// Drop ignores (without responding) the next n received packets, of any type.
 func (u *UDPTracker) Drop(n int) {
 	u.mu.Lock()
 	u.drop = n
 	u.mu.Unlock()
 }
 
-// FailWith répond désormais par une erreur (action 3) à tout connect, announce et scrape.
-// Un message vide rétablit les réponses normales.
+// FailWith now answers every connect, announce and scrape with an error (action 3).
+// An empty message restores normal responses.
 func (u *UDPTracker) FailWith(msg string) {
 	u.mu.Lock()
 	u.errMsg, u.hasErr = msg, msg != ""
 	u.mu.Unlock()
 }
 
-// SetAnnounce règle la réponse aux annonces.
+// SetAnnounce sets the response to announces.
 func (u *UDPTracker) SetAnnounce(r UDPAnnounceReply) {
 	u.mu.Lock()
 	u.announce = r
 	u.mu.Unlock()
 }
 
-// SetScrape règle les statistiques renvoyées pour un info_hash (inconnu : zéros).
+// SetScrape sets the statistics returned for an info_hash (unknown: zeros).
 func (u *UDPTracker) SetScrape(h [20]byte, e UDPScrapeEntry) {
 	u.mu.Lock()
 	u.scrape[h] = e
 	u.mu.Unlock()
 }
 
-// Packets renvoie une copie des paquets reçus, dans l'ordre.
+// Packets returns a copy of the received packets, in order.
 func (u *UDPTracker) Packets() []UDPPacket {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return append([]UDPPacket(nil), u.pkts...)
 }
 
-// WaitPackets bloque jusqu'à ce que n paquets au moins aient été reçus
-// (condition, sans attente active).
+// WaitPackets blocks until at least n packets have been received
+// (condition variable, no busy wait).
 func (u *UDPTracker) WaitPackets(n int) []UDPPacket {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -175,7 +175,7 @@ func (u *UDPTracker) WaitPackets(n int) []UDPPacket {
 	return append([]UDPPacket(nil), u.pkts...)
 }
 
-// ConnectionIDs renvoie les connection id émis, dans l'ordre.
+// ConnectionIDs returns the connection ids issued, in order.
 func (u *UDPTracker) ConnectionIDs() []uint64 {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -218,7 +218,7 @@ func errorReply(tx uint32, msg string) []byte {
 	return append(b, msg...)
 }
 
-// handle enregistre le paquet et renvoie la réponse (nil : silence).
+// handle records the packet and returns the response (nil: silence).
 func (u *UDPTracker) handle(raw []byte) []byte {
 	p := parseUDPPacket(raw)
 	u.mu.Lock()
@@ -240,7 +240,7 @@ func (u *UDPTracker) handle(raw []byte) []byte {
 	}
 	switch p.Action {
 	case UDPActionConnect:
-		// Le connect porte le protocol id à la place du connection id.
+		// The connect carries the protocol id in place of the connection id.
 		if p.ConnectionID != 0x41727101980 {
 			return nil
 		}

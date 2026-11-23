@@ -5,32 +5,32 @@ import (
 	"strings"
 )
 
-// Markdown rend le rapport de capture (capture/report.md) : d'abord les
-// incertitudes (confiance basse puis moyenne), puis les déductions sûres.
+// Markdown renders the capture report (capture/report.md): first the
+// uncertainties (low then medium confidence), then the reliable deductions.
 func (r *Result) Markdown() string {
 	var b strings.Builder
-	b.WriteString("# Rapport de capture\n\n")
+	b.WriteString("# Capture report\n\n")
 	if r.Profile != nil {
-		fmt.Fprintf(&b, "Profil déduit : `%s` (source `capture`).\n\n", r.Profile.Name)
+		fmt.Fprintf(&b, "Deduced profile: `%s` (source `capture`).\n\n", r.Profile.Name)
 	} else {
-		b.WriteString("Aucun profil produit (voir les incertitudes).\n\n")
+		b.WriteString("No profile produced (see the uncertainties).\n\n")
 	}
-	fmt.Fprintf(&b, "- Requêtes HTTP : %d\n- Annonces UDP : %d\n", r.HTTPRequests, r.UDPAnnounces)
+	fmt.Fprintf(&b, "- HTTP requests: %d\n- UDP announces: %d\n", r.HTTPRequests, r.UDPAnnounces)
 	if r.PeerID.Pattern != "" {
 		prefix := fmt.Sprintf("%q", string(r.PeerID.Prefix))
 		if !printable(r.PeerID.Prefix) {
 			prefix = fmt.Sprintf("hex %x", r.PeerID.Prefix)
 		}
-		fmt.Fprintf(&b, "- peer_id : préfixe %s, suffixe `%s`", prefix, r.PeerID.Pattern)
+		fmt.Fprintf(&b, "- peer_id: prefix %s, suffix `%s`", prefix, r.PeerID.Pattern)
 		if r.PeerID.Checksum != "" {
-			fmt.Fprintf(&b, " + somme %s", r.PeerID.Checksum)
+			fmt.Fprintf(&b, " + checksum %s", r.PeerID.Checksum)
 		}
-		fmt.Fprintf(&b, ", portée `%s` (confiance %s)\n", r.PeerID.Scope, r.PeerID.Confidence)
+		fmt.Fprintf(&b, ", scope `%s` (confidence %s)\n", r.PeerID.Scope, r.PeerID.Confidence)
 	}
 	if r.HasKey {
-		fmt.Fprintf(&b, "- key : `%s`, portée `%s` (confiance %s)\n", r.Key.Pattern, r.Key.Scope, r.Key.Confidence)
+		fmt.Fprintf(&b, "- key: `%s`, scope `%s` (confidence %s)\n", r.Key.Pattern, r.Key.Scope, r.Key.Confidence)
 	} else {
-		b.WriteString("- key : aucune key dans les annonces HTTP\n")
+		b.WriteString("- key: no key in the HTTP announces\n")
 	}
 
 	section := func(title string, confs ...Confidence) {
@@ -45,13 +45,13 @@ func (r *Result) Markdown() string {
 		if len(rows) == 0 {
 			return
 		}
-		fmt.Fprintf(&b, "\n## %s\n\n| Champ | Confiance | Détail |\n|---|---|---|\n", title)
+		fmt.Fprintf(&b, "\n## %s\n\n| Field | Confidence | Detail |\n|---|---|---|\n", title)
 		for _, f := range rows {
 			fmt.Fprintf(&b, "| `%s` | %s | %s |\n", f.Field, f.Confidence, strings.ReplaceAll(f.Message, "|", `\|`))
 		}
 	}
-	section("Incertitudes (à vérifier avant d'utiliser le profil)", ConfLow, ConfMedium)
-	section("Déductions sûres", ConfHigh)
+	section("Uncertainties (to check before using the profile)", ConfLow, ConfMedium)
+	section("Reliable deductions", ConfHigh)
 
 	if len(r.Lint) > 0 {
 		b.WriteString("\n## Linter (`seedmirage check-profile`)\n\n")

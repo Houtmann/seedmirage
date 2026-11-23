@@ -18,14 +18,14 @@ import (
 	"seedmirage/internal/trackertest"
 )
 
-// newRand : source déterministe de test.
+// newRand: deterministic test source.
 func newRand(a, b uint64) *rand.Rand {
-	return rand.New(rand.NewPCG(a, b)) //nolint:gosec // déterministe voulu
+	return rand.New(rand.NewPCG(a, b)) //nolint:gosec // deterministic by design
 }
 
 var t0 = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
-// call est une annonce reçue par le faux client.
+// call is an announce received by the fake client.
 type call struct {
 	url    string
 	params emulation.AnnounceParams
@@ -68,7 +68,7 @@ func (f *fakeClient) snapshot() []call {
 	return append([]call(nil), f.calls...)
 }
 
-// waitCalls attend d'avoir reçu au moins n annonces.
+// waitCalls waits until at least n announces have been received.
 func (f *fakeClient) waitCalls(n int) []call {
 	for {
 		if c := f.snapshot(); len(c) >= n {
@@ -185,7 +185,7 @@ func TestScenarioStartedRegularStopped(t *testing.T) {
 	h.cl.waitCalls(1)
 	for i := 1; i <= 3; i++ {
 		h.clk.BlockUntil(1)
-		// L'uploaded « décroît » à la source : l'announcer ne doit jamais le laisser repartir en arrière.
+		// The uploaded "decreases" at the source: the announcer must never let it go backwards.
 		if i == 2 {
 			h.stats.up.Store(50)
 		} else {
@@ -202,31 +202,31 @@ func TestScenarioStartedRegularStopped(t *testing.T) {
 	calls := h.cl.snapshot()
 	want := []emulation.Event{emulation.EventStarted, emulation.EventNone, emulation.EventNone, emulation.EventNone, emulation.EventStopped}
 	if len(calls) != len(want) {
-		t.Fatalf("%d appels, attendu %d", len(calls), len(want))
+		t.Fatalf("%d calls, expected %d", len(calls), len(want))
 	}
 	var prevUp int64
 	for i, c := range calls {
 		if c.params.Event != want[i] {
-			t.Errorf("appel %d : event %v, attendu %v", i, c.params.Event, want[i])
+			t.Errorf("call %d: event %v, expected %v", i, c.params.Event, want[i])
 		}
 		if c.params.Uploaded < prevUp {
-			t.Errorf("appel %d : uploaded %d < %d (invariant 1)", i, c.params.Uploaded, prevUp)
+			t.Errorf("call %d: uploaded %d < %d (uploaded must not decrease)", i, c.params.Uploaded, prevUp)
 		}
 		prevUp = c.params.Uploaded
 		if i >= 1 && i <= 3 {
 			if d := c.at.Sub(calls[i-1].at); d != 1800*time.Second {
-				t.Errorf("appel %d : espacement %v", i, d)
+				t.Errorf("call %d: spacing %v", i, d)
 			}
 		}
 		if c.params.Left < 0 || c.params.Downloaded > 1<<20 {
-			t.Errorf("appel %d : compteurs invalides %+v", i, c.params)
+			t.Errorf("call %d: invalid counters %+v", i, c.params)
 		}
 	}
 	if got := h.a.Snapshot().Phase; got != PhaseStopped {
 		t.Errorf("phase %v", got)
 	}
 	if countEvents[Stopped](h.ev) != 1 {
-		t.Error("un seul événement Stopped attendu")
+		t.Error("a single Stopped event expected")
 	}
 }
 
@@ -246,14 +246,14 @@ func TestMinIntervalAndIntervalFloor(t *testing.T) {
 	h.clk.BlockUntil(1)
 	h.clk.Advance(1800 * time.Second)
 	if n := len(h.cl.snapshot()); n != 1 {
-		t.Fatalf("annonce avant min interval : %d appels", n)
+		t.Fatalf("announce before min interval: %d calls", n)
 	}
 	h.clk.Advance(1800 * time.Second)
 	h.cl.waitCalls(2)
 	h.clk.BlockUntil(1)
 	h.clk.Advance(59 * time.Second)
 	if n := len(h.cl.snapshot()); n != 2 {
-		t.Fatalf("interval de 5 s non ramené à 60 s : %d appels", n)
+		t.Fatalf("interval of 5 s not brought back to 60 s: %d calls", n)
 	}
 	h.clk.Advance(time.Second)
 	h.cl.waitCalls(3)
@@ -264,23 +264,23 @@ func TestNextDelayBounds(t *testing.T) {
 	for i := 0; i < 500; i++ {
 		d := h.a.nextDelay(&tracker.Response{Interval: 1800 * time.Second})
 		if d < 1800*time.Second || d > 1805*time.Second {
-			t.Fatalf("sans min interval, délai %v hors [interval, interval+5 s]", d)
+			t.Fatalf("without min interval, delay %v outside [interval, interval+5 s]", d)
 		}
 		d = h.a.nextDelay(&tracker.Response{Interval: 1800 * time.Second, MinInterval: 900 * time.Second})
 		if d < 1795*time.Second || d > 1805*time.Second {
-			t.Fatalf("délai %v hors interval ± 5 s", d)
+			t.Fatalf("delay %v outside interval ± 5 s", d)
 		}
 		d = h.a.nextDelay(&tracker.Response{Interval: 100 * time.Second, MinInterval: 100 * time.Second})
 		if d < 100*time.Second {
-			t.Fatalf("délai %v < min interval", d)
+			t.Fatalf("delay %v < min interval", d)
 		}
 		d = h.a.nextDelay(&tracker.Response{Interval: 10 * time.Hour})
 		if d < 2*time.Hour || d > 2*time.Hour+5*time.Second {
-			t.Fatalf("interval de 10 h non borné : %v", d)
+			t.Fatalf("interval of 10 h not bounded: %v", d)
 		}
 		d = h.a.nextDelay(&tracker.Response{})
 		if d < 1800*time.Second {
-			t.Fatalf("interval absent : %v", d)
+			t.Fatalf("interval absent: %v", d)
 		}
 	}
 }
@@ -297,21 +297,21 @@ func TestBackoffDelaysResetAndGiveUp(t *testing.T) {
 		h.clk.BlockUntil(1)
 		h.clk.Advance(d - time.Second)
 		if n := len(h.cl.snapshot()); n != i+1 {
-			t.Fatalf("reprise trop tôt avant %v : %d appels", d, n)
+			t.Fatalf("retry too early before %v: %d calls", d, n)
 		}
 		h.clk.Advance(time.Second)
 		h.cl.waitCalls(i + 2)
 	}
 	<-h.a.done
 	if got := h.a.Snapshot().Phase; got != PhaseFailed {
-		t.Errorf("phase %v, attendu PhaseFailed", got)
+		t.Errorf("phase %v, expected PhaseFailed", got)
 	}
 	if countEvents[TooManyFailures](h.ev) != 1 || countEvents[AnnounceFailed](h.ev) != 5 {
-		t.Errorf("événements inattendus : %+v", h.ev.all())
+		t.Errorf("unexpected events: %+v", h.ev.all())
 	}
 	for _, c := range h.cl.snapshot() {
 		if c.params.Event == emulation.EventStopped {
-			t.Error("stopped envoyé alors qu'aucun started n'a réussi")
+			t.Error("stopped sent although no started succeeded")
 		}
 	}
 	if err := h.stop(); err != nil {
@@ -330,19 +330,19 @@ func TestBackoffResetsOnSuccess(t *testing.T) {
 	h.start()
 	h.cl.waitCalls(1)
 	h.clk.BlockUntil(1)
-	h.clk.Advance(30 * time.Second) // 1er échec -> 30 s
+	h.clk.Advance(30 * time.Second) // 1st failure -> 30 s
 	h.cl.waitCalls(2)
 	h.clk.BlockUntil(1)
-	h.clk.Advance(60 * time.Second) // 2e échec -> 60 s, succès
+	h.clk.Advance(60 * time.Second) // 2nd failure -> 60 s, success
 	h.cl.waitCalls(3)
 	h.clk.BlockUntil(1)
 	if f := h.a.Snapshot().Failures; f != 0 {
-		t.Fatalf("compteur d'échecs non remis à zéro : %d", f)
+		t.Fatalf("failure counter not reset to zero: %d", f)
 	}
-	h.clk.Advance(1800 * time.Second) // régulière, échoue
+	h.clk.Advance(1800 * time.Second) // regular, fails
 	h.cl.waitCalls(4)
 	h.clk.BlockUntil(1)
-	h.clk.Advance(30 * time.Second) // retour à 30 s, pas 120 s
+	h.clk.Advance(30 * time.Second) // back to 30 s, not 120 s
 	h.cl.waitCalls(5)
 }
 
@@ -357,7 +357,7 @@ func TestBackoffCapAndJitter(t *testing.T) {
 		for i := 0; i < 50; i++ {
 			d := h.a.backoff(n)
 			if d < base*9/10 || d > base*11/10 {
-				t.Fatalf("n=%d : %v hors de %v ±10 %%", n, d, base)
+				t.Fatalf("n=%d: %v outside %v ±10%%", n, d, base)
 			}
 		}
 	}
@@ -389,13 +389,13 @@ func TestGiveUpAfterStartedSucceededSendsStoppedOnce(t *testing.T) {
 		}
 	}
 	if stopped != 1 {
-		t.Fatalf("%d stopped, attendu 1", stopped)
+		t.Fatalf("%d stopped, expected 1", stopped)
 	}
 	if err := h.stop(); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(h.cl.snapshot()); n != 4 {
-		t.Fatalf("Stop après abandon a produit des annonces : %d appels", n)
+		t.Fatalf("Stop after giving up produced announces: %d calls", n)
 	}
 }
 
@@ -413,22 +413,22 @@ func TestTiersFirstTrackerDownSecondPromoted(t *testing.T) {
 	if got := h.a.Snapshot().Tracker; got != urlB {
 		t.Fatalf("tracker courant %q", got)
 	}
-	// B est en tête de son tiers : la régulière suivante ne passe plus par A.
+	// B is at the head of its tier: the next regular no longer goes through A.
 	before := len(h.cl.snapshot())
 	h.clk.Advance(1800 * time.Second)
 	calls := h.cl.waitCalls(before + 1)
 	h.clk.BlockUntil(1)
 	if n := len(h.cl.snapshot()); n != before+1 {
-		t.Fatalf("la régulière a sollicité %d trackers, B seul attendu", n-before)
+		t.Fatalf("the regular announce contacted %d trackers, only B expected", n-before)
 	}
 	last := calls[len(calls)-1]
 	if last.url != urlB || last.params.Event != emulation.EventNone {
-		t.Fatalf("dernier appel %s %v", last.url, last.params.Event)
+		t.Fatalf("last call %s %v", last.url, last.params.Event)
 	}
-	// Promotion : B est essayé le premier, A n'est plus sollicité.
+	// Promotion: B is tried first, A is no longer contacted.
 	for _, c := range calls[len(calls)-1:] {
 		if c.url == urlA {
-			t.Error("URL non promue en tête de son tiers")
+			t.Error("URL not promoted to the head of its tier")
 		}
 	}
 }
@@ -445,18 +445,18 @@ func TestTiersWholeTierDownFallsToNextTier(t *testing.T) {
 	calls := h.cl.waitCalls(3)
 	h.clk.BlockUntil(1)
 	if calls[2].url != urlC || calls[0].url == urlC || calls[1].url == urlC {
-		t.Fatalf("ordre inattendu : %v %v %v", calls[0].url, calls[1].url, calls[2].url)
+		t.Fatalf("unexpected order: %v %v %v", calls[0].url, calls[1].url, calls[2].url)
 	}
 	for _, c := range calls {
 		if c.params.Event != emulation.EventStarted {
-			t.Errorf("%s : %v, started attendu", c.url, c.params.Event)
+			t.Errorf("%s: %v, started expected", c.url, c.params.Event)
 		}
 	}
 	if got := h.a.Snapshot().Tracker; got != urlC {
 		t.Errorf("tracker courant %q", got)
 	}
 	if f := h.a.Snapshot().Failures; f != 0 {
-		t.Errorf("échecs %d : un cycle réussi ne doit pas compter", f)
+		t.Errorf("failures %d: a successful cycle must not count", f)
 	}
 }
 
@@ -478,10 +478,10 @@ func TestTrackerSwitchSendsStartedWithCumulativeUploaded(t *testing.T) {
 	h.clk.Advance(1800 * time.Second)
 	calls := h.cl.waitCalls(3)
 	if calls[1].url != urlA || calls[1].params.Event != emulation.EventNone {
-		t.Fatalf("appel 2 : %s %v", calls[1].url, calls[1].params.Event)
+		t.Fatalf("call 2: %s %v", calls[1].url, calls[1].params.Event)
 	}
 	if calls[2].url != urlB || calls[2].params.Event != emulation.EventStarted || calls[2].params.Uploaded < 900 {
-		t.Fatalf("appel 3 : %s %v up=%d", calls[2].url, calls[2].params.Event, calls[2].params.Uploaded)
+		t.Fatalf("call 3: %s %v up=%d", calls[2].url, calls[2].params.Event, calls[2].params.Uploaded)
 	}
 	h.clk.BlockUntil(1)
 	if err := h.stop(); err != nil {
@@ -489,7 +489,7 @@ func TestTrackerSwitchSendsStartedWithCumulativeUploaded(t *testing.T) {
 	}
 	calls = h.cl.snapshot()
 	if last := calls[len(calls)-1]; last.url != urlB || last.params.Event != emulation.EventStopped {
-		t.Fatalf("stopped doit aller au tracker courant : %s %v", last.url, last.params.Event)
+		t.Fatalf("stopped must go to the current tracker: %s %v", last.url, last.params.Event)
 	}
 }
 
@@ -509,7 +509,7 @@ func TestTrackerIDEchoedPerTracker(t *testing.T) {
 	}
 	calls := h.cl.snapshot()
 	if calls[0].params.TrackerID != "" || calls[1].params.TrackerID != "tid-1" || calls[2].params.TrackerID != "tid-1" {
-		t.Fatalf("trackerid : %q %q %q", calls[0].params.TrackerID, calls[1].params.TrackerID, calls[2].params.TrackerID)
+		t.Fatalf("trackerid: %q %q %q", calls[0].params.TrackerID, calls[1].params.TrackerID, calls[2].params.TrackerID)
 	}
 }
 
@@ -517,7 +517,7 @@ func TestStopDuringInFlightAnnounce(t *testing.T) {
 	h := newHarness(t, [][]string{{urlA}}, Options{})
 	entered := make(chan struct{})
 	h.cl.fn = func(n int, _ call, ctx context.Context) (*tracker.Response, error) {
-		if n == 2 { // régulière : bloque jusqu'à l'annulation
+		if n == 2 { // regular: blocks until cancellation
 			close(entered)
 			<-ctx.Done()
 			return nil, ctx.Err()
@@ -552,10 +552,10 @@ func TestStopDuringInFlightAnnounce(t *testing.T) {
 		}
 	}
 	if stopped != 1 {
-		t.Fatalf("%d stopped, attendu exactement 1", stopped)
+		t.Fatalf("%d stopped, expected exactly 1", stopped)
 	}
 	if countEvents[AnnounceFailed](h.ev) != 0 {
-		t.Error("l'annonce interrompue ne doit pas être comptée comme un échec")
+		t.Error("the interrupted announce must not be counted as a failure")
 	}
 }
 
@@ -573,7 +573,7 @@ func TestStopDuringStartedSendsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := len(h.cl.snapshot()); n != 1 {
-		t.Fatalf("%d appels : aucun stopped attendu, le tracker ne nous connaît pas", n)
+		t.Fatalf("%d calls: no stopped expected, the tracker does not know us", n)
 	}
 }
 
@@ -593,13 +593,13 @@ func TestStopTimeoutBoundsStopped(t *testing.T) {
 	h.clk.BlockUntil(1)
 	res := make(chan error, 1)
 	go func() { res <- h.stop() }()
-	<-entered // le minuteur de 10 s existe avant l'envoi
+	<-entered // the 10 s timer exists before sending
 	h.clk.Advance(DefaultStopTimeout)
 	if err := <-res; err == nil {
-		t.Fatal("Stop aurait dû signaler l'échec du stopped")
+		t.Fatal("Stop should have reported the stopped failure")
 	}
 	if countEvents[Stopped](h.ev) != 1 {
-		t.Error("événement Stopped manquant")
+		t.Error("Stopped event missing")
 	}
 }
 
@@ -609,7 +609,7 @@ func TestStopBeforeStartAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := h.a.Start(context.Background()); !errors.Is(err, ErrStopped) {
-		t.Fatalf("Start après Stop : %v", err)
+		t.Fatalf("Start after Stop: %v", err)
 	}
 	if n := len(h.cl.snapshot()); n != 0 {
 		t.Fatalf("%d appels", n)
@@ -620,14 +620,14 @@ func TestStartTwiceAndNoTrackers(t *testing.T) {
 	h := newHarness(t, [][]string{{urlA}}, Options{})
 	h.start()
 	if err := h.a.Start(context.Background()); !errors.Is(err, ErrAlreadyStarted) {
-		t.Fatalf("second Start : %v", err)
+		t.Fatalf("second Start: %v", err)
 	}
 	_, err := New(&torrent.Torrent{Tiers: [][]string{{"%zz", ""}}}, Deps{
 		Emulator: fakeEmu{}, Trackers: func(*url.URL) tracker.Client { return nil },
 		Stats: &fakeStats{}, Clock: clock.NewFake(t0), Rand: newRand(1, 2),
 	}, Options{})
 	if !errors.Is(err, ErrNoTrackers) {
-		t.Fatalf("New sans tracker : %v", err)
+		t.Fatalf("New without tracker: %v", err)
 	}
 }
 
@@ -642,7 +642,7 @@ func TestContextCancelStopsWithoutStopped(t *testing.T) {
 	cancel()
 	<-h.a.done
 	if n := len(h.cl.snapshot()); n != 1 {
-		t.Fatalf("%d appels, aucun stopped attendu à l'annulation du contexte", n)
+		t.Fatalf("%d calls, no stopped expected on context cancellation", n)
 	}
 	if got := h.a.Snapshot().Phase; got != PhaseStopped {
 		t.Errorf("phase %v", got)
@@ -692,7 +692,7 @@ func TestSnapshotContent(t *testing.T) {
 	s := h.a.Snapshot()
 	if !s.Announced || s.Seeders != 7 || s.Leechers != 4 || s.Uploaded != 42 || s.Tracker != urlA ||
 		s.NextEvent != emulation.EventNone || s.NextAnnounce != t0.Add(1800*time.Second) || s.Phase != PhaseRunning {
-		t.Fatalf("snapshot inattendu : %+v", s)
+		t.Fatalf("unexpected snapshot: %+v", s)
 	}
 }
 
@@ -714,15 +714,15 @@ func TestEventsRedactTrackerURL(t *testing.T) {
 			u = e.Tracker
 		}
 		if strings.Contains(u, "0123456789abcdef") {
-			t.Fatalf("passkey dans un événement : %q", u)
+			t.Fatalf("passkey in an event: %q", u)
 		}
 	}
 	if s := h.a.Snapshot(); strings.Contains(s.Tracker, "0123456789abcdef") || s.Tracker == "" {
-		t.Fatalf("tracker du snapshot : %q", s.Tracker)
+		t.Fatalf("snapshot tracker: %q", s.Tracker)
 	}
 }
 
-// TestHTTPIntegrationTrackerID vérifie la chaîne complète Emulator -> HTTPClient -> tracker factice.
+// TestHTTPIntegrationTrackerID checks the full chain Emulator -> HTTPClient -> fake tracker.
 func TestHTTPIntegrationTrackerID(t *testing.T) {
 	prof, err := emulation.LoadEmbedded("qbittorrent-5.3.0")
 	if err != nil {
@@ -760,17 +760,17 @@ func TestHTTPIntegrationTrackerID(t *testing.T) {
 	}
 	reqs := tt.Requests()
 	if len(reqs) != 3 {
-		t.Fatalf("%d requêtes", len(reqs))
+		t.Fatalf("%d requests", len(reqs))
 	}
 	if strings.Contains(reqs[0].RawQuery, "trackerid") {
-		t.Errorf("trackerid dans la première annonce : %s", reqs[0].RawQuery)
+		t.Errorf("trackerid in the first announce: %s", reqs[0].RawQuery)
 	}
 	for _, r := range reqs[1:] {
 		if !strings.Contains(r.RawQuery, "trackerid=tid") && !strings.Contains(r.RawQuery, "trackerid=abc") {
-			t.Errorf("trackerid absent : %s", r.RawQuery)
+			t.Errorf("trackerid missing: %s", r.RawQuery)
 		}
 	}
 	if !strings.Contains(reqs[2].RawQuery, "event=stopped") {
-		t.Errorf("dernière requête sans event=stopped : %s", reqs[2].RawQuery)
+		t.Errorf("last request without event=stopped: %s", reqs[2].RawQuery)
 	}
 }

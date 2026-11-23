@@ -1,4 +1,4 @@
-// JS minimal de seedmirage : bascule de thème clair/sombre (aucun script inline : CSP stricte).
+// Minimal seedmirage JS: light/dark theme toggle (no inline script: strict CSP).
 (function () {
   "use strict";
   var KEY = "sm-theme";
@@ -9,11 +9,11 @@
       root.setAttribute("data-theme", saved);
     }
   } catch (e) {
-    /* stockage indisponible : on garde le thème du système */
+    /* storage unavailable: keep the system theme */
   }
-  // Planning horaire (réglages) : la valeur affichée suit le curseur, et un
-  // préréglage remplit les 24 curseurs. Écouteurs délégués : le formulaire est
-  // remplacé par htmx après chaque enregistrement.
+  // Hourly schedule (settings): the displayed value follows the slider, and a
+  // preset fills the 24 sliders. Delegated listeners: the form is
+  // replaced by htmx after each save.
   document.addEventListener("input", function (ev) {
     var el = ev.target;
     if (el && el.matches && el.matches("input[data-hour]")) {
@@ -55,7 +55,7 @@
       try {
         localStorage.setItem(KEY, next);
       } catch (e) {
-        /* ignoré */
+        /* ignored */
       }
     });
   });

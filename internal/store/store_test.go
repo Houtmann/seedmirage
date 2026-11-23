@@ -105,8 +105,8 @@ func TestCorruptFileSetAside(t *testing.T) {
 	}
 }
 
-// Les heures sont en UTC : le passage à l'heure d'été local (Paris, 2026-03-29,
-// 02:00 CET → 03:00 CEST) ne crée ni trou ni doublon dans l'historique.
+// Hours are in UTC: the local daylight saving change (Paris, 2026-03-29,
+// 02:00 CET → 03:00 CEST) creates neither a gap nor a duplicate in the history.
 func TestHourlyAggregationUTCAcrossDST(t *testing.T) {
 	paris, err := time.LoadLocation("Europe/Paris")
 	if err != nil {
@@ -156,7 +156,7 @@ func TestHourlyRolling30Days(t *testing.T) {
 	if len(h) != 2 {
 		t.Fatalf("hourly = %+v, want the 31-day-old point dropped", h)
 	}
-	// Le total cumulé, lui, ne glisse pas.
+	// The cumulative total, however, does not slide.
 	if got := s.Torrent("aa").UploadedTotal; got != 3 {
 		t.Errorf("total = %d, want 3", got)
 	}
@@ -199,15 +199,15 @@ func TestProgressPersistedAndOldStateComplete(t *testing.T) {
 		t.Fatal(err)
 	}
 	if s.Known("aa") {
-		t.Fatal("torrent inconnu vu comme connu")
+		t.Fatal("unknown torrent reported as known")
 	}
 	s.SetProgress("aa", 0, clk.Now())
 	if !s.Known("aa") || s.Torrent("aa").Progress == nil || *s.Torrent("aa").Progress != 0 {
-		t.Fatalf("progression 0 non retenue : %+v", s.Torrent("aa"))
+		t.Fatalf("progress 0 not kept: %+v", s.Torrent("aa"))
 	}
 	s.AddDownload("aa", 500, 500, clk.Now())
-	s.AddDownload("aa", 0, 500, clk.Now()) // sans changement
-	s.AddUpload("bb", 7, clk.Now())        // torrent complet : pas de progression
+	s.AddDownload("aa", 0, 500, clk.Now()) // no change
+	s.AddUpload("bb", 7, clk.Now())        // complete torrent: no progress
 	if err := s.Flush(); err != nil {
 		t.Fatal(err)
 	}
@@ -220,9 +220,9 @@ func TestProgressPersistedAndOldStateComplete(t *testing.T) {
 		t.Errorf("aa = %+v", a)
 	}
 	if st.Torrents["bb"].Progress != nil {
-		t.Errorf("bb devrait être complet : %+v", st.Torrents["bb"])
+		t.Errorf("bb should be complete: %+v", st.Torrents["bb"])
 	}
-	// Ancien state.json sans le champ, et valeur négative réparée.
+	// Old state.json without the field, and negative value repaired.
 	old := `{"version":1,"torrents":{"cc":{"uploadedTotal":5},"dd":{"progress":-9}},"hourly":[],"archived":[]}`
 	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
 		t.Fatal(err)

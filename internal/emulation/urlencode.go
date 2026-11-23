@@ -5,9 +5,9 @@ import (
 	"strings"
 )
 
-// Encode encode b en pourcentage, octet par octet (jamais via une string
-// UTF-8) : seuls [0-9A-Za-z] et les octets de enc.Keep restent tels quels,
-// tout le reste devient %XX avec la casse hexadécimale du profil.
+// Encode percent-encodes b byte by byte (never through a UTF-8
+// string): only [0-9A-Za-z] and the bytes of enc.Keep are left as is,
+// everything else becomes %XX with the profile's hexadecimal case.
 func Encode(b []byte, enc Encoding) string {
 	digits := "0123456789ABCDEF"
 	if enc.Hex == "lower" {
@@ -24,17 +24,17 @@ func Encode(b []byte, enc Encoding) string {
 	return string(out)
 }
 
-// part est un morceau de gabarit : littéral ou variable.
+// part is a template fragment: literal or variable.
 type part struct {
 	literal  string
-	variable string // non vide : variable « {nom} »
-	raw      bool   // « {nom:raw} » : insérée sans encodage
+	variable string // non-empty: variable "{name}"
+	raw      bool   // "{name:raw}": inserted without encoding
 }
 
 type template []part
 
-// parseTemplate découpe « texte{var}texte{var:raw} ». Les accolades ne sont pas
-// échappables : un littéral n'en contient pas.
+// parseTemplate splits "text{var}text{var:raw}". Braces cannot be
+// escaped: a literal contains none.
 func parseTemplate(s string) (template, error) {
 	var t template
 	for s != "" {
@@ -44,25 +44,25 @@ func parseTemplate(s string) (template, error) {
 			break
 		}
 		if s[i] == '}' {
-			return nil, fmt.Errorf("gabarit %q : « } » sans « { »", s)
+			return nil, fmt.Errorf("template %q: \"}\" without \"{\"", s)
 		}
 		if i > 0 {
 			t = append(t, part{literal: s[:i]})
 		}
 		j := strings.IndexByte(s[i:], '}')
 		if j < 0 {
-			return nil, fmt.Errorf("gabarit %q : « { » non fermée", s)
+			return nil, fmt.Errorf("template %q: unclosed \"{\"", s)
 		}
 		name := s[i+1 : i+j]
 		p := part{variable: name}
 		if n, mod, ok := strings.Cut(name, ":"); ok {
 			if mod != "raw" {
-				return nil, fmt.Errorf("gabarit %q : modificateur %q inconnu", s, mod)
+				return nil, fmt.Errorf("template %q: unknown modifier %q", s, mod)
 			}
 			p.variable, p.raw = n, true
 		}
 		if p.variable == "" || strings.ContainsAny(p.variable, "{") {
-			return nil, fmt.Errorf("gabarit %q : nom de variable invalide", s)
+			return nil, fmt.Errorf("template %q: invalid variable name", s)
 		}
 		t = append(t, p)
 		s = s[i+j+1:]

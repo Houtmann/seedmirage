@@ -27,8 +27,8 @@ func TestCaptureListenWarning(t *testing.T) {
 	}
 }
 
-// TestCaptureInferOnly relance l'analyse d'un raw.jsonl (capture synthétique d'un
-// profil embarqué) : le profil et le rapport sont écrits, le lint est propre.
+// TestCaptureInferOnly reruns the analysis of a raw.jsonl (synthetic capture of an
+// embedded profile): the profile and the report are written, the lint is clean.
 func TestCaptureInferOnly(t *testing.T) {
 	dir := t.TempDir()
 	prof, err := emulation.LoadEmbedded("qbittorrent-5.3.0")
@@ -111,7 +111,7 @@ func TestCaptureInferOnly(t *testing.T) {
 		t.Errorf("unknown profile: code = %d, want %d", code, exitUsage)
 	}
 
-	// Sans raw.jsonl : échec propre.
+	// Without raw.jsonl: clean failure.
 	if code := run([]string{"capture", "--infer-only", "--out", t.TempDir()}, &out, &errb); code != 1 {
 		t.Errorf("code = %d, want 1", code)
 	}

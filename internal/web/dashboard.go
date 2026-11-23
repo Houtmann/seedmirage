@@ -36,7 +36,7 @@ type dashView struct {
 	Total    string // cumulative (session value until persistence exists, see uploadedTotal)
 	Active   int
 	Pending  int
-	// Paused: planned pause in progress ("jusqu'à 13:00"), "" otherwise.
+	// Paused: planned pause in progress ("until 13:00"), "" otherwise.
 	Paused string
 	Rows   []rowView
 }

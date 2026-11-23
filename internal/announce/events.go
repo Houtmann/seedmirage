@@ -7,21 +7,21 @@ import (
 	"seedmirage/internal/torrent"
 )
 
-// Event est un événement émis par un announcer. Les champs Tracker sont
-// toujours des URL passées par tracker.RedactURL.
+// Event is an event emitted by an announcer. The Tracker fields are
+// always URLs passed through tracker.RedactURL.
 type Event interface{ isEvent() }
 
-// Sink reçoit les événements, de façon synchrone depuis la goroutine de
-// l'announcer : Emit ne doit ni bloquer ni rappeler l'announcer.
+// Sink receives the events, synchronously from the announcer's
+// goroutine: Emit must neither block nor call back into the announcer.
 type Sink interface{ Emit(Event) }
 
-// SinkFunc adapte une fonction en Sink.
+// SinkFunc adapts a function to a Sink.
 type SinkFunc func(Event)
 
-// Emit implémente Sink.
+// Emit implements Sink.
 func (f SinkFunc) Emit(ev Event) { f(ev) }
 
-// WillAnnounce précède chaque requête envoyée à un tracker.
+// WillAnnounce precedes each request sent to a tracker.
 type WillAnnounce struct {
 	Torrent  torrent.InfoHash
 	Tracker  string
@@ -29,7 +29,7 @@ type WillAnnounce struct {
 	Uploaded int64
 }
 
-// Announced signale une annonce réussie. Seeders et Leechers sont les valeurs brutes du tracker.
+// Announced signals a successful announce. Seeders and Leechers are the raw values from the tracker.
 type Announced struct {
 	Torrent  torrent.InfoHash
 	Tracker  string
@@ -39,23 +39,23 @@ type Announced struct {
 	Interval time.Duration
 }
 
-// AnnounceFailed signale un cycle d'annonce où tous les trackers ont échoué.
-// Consecutive compte les cycles échoués consécutifs.
-type AnnounceFailed struct { //nolint:revive // nom imposé par la spécification
+// AnnounceFailed signals an announce cycle where all trackers failed.
+// Consecutive counts the consecutive failed cycles.
+type AnnounceFailed struct { //nolint:revive // name imposed by the specification
 	Torrent     torrent.InfoHash
 	Tracker     string
 	Err         error
 	Consecutive int
 }
 
-// TooManyFailures : l'announcer abandonne après trop d'échecs consécutifs.
+// TooManyFailures signals that the announcer gives up after too many consecutive failures.
 type TooManyFailures struct {
 	Torrent  torrent.InfoHash
 	Failures int
 }
 
-// Stopped : l'announcer est terminé. Sent indique si un « stopped » a été
-// envoyé (Err est son erreur éventuelle).
+// Stopped signals that the announcer has finished. Sent indicates whether a "stopped" was
+// sent (Err is its possible error).
 type Stopped struct {
 	Torrent torrent.InfoHash
 	Sent    bool

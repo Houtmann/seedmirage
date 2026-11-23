@@ -21,13 +21,13 @@ func newSmooth(t *testing.T, lo, hi int64, seed uint64) *SmoothModel {
 func TestSmoothModelValidation(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // test
 	if _, err := NewSmoothModel(1, 2, SmoothParams{}, nil); err == nil {
-		t.Error("rng nil accepté")
+		t.Error("nil rng accepted")
 	}
 	if _, err := NewSmoothModel(-1, 2, SmoothParams{}, rng); err == nil {
-		t.Error("min négatif accepté")
+		t.Error("negative min accepted")
 	}
 	if _, err := NewSmoothModel(5, 2, SmoothParams{}, rng); err == nil {
-		t.Error("max < min accepté")
+		t.Error("max < min accepted")
 	}
 	m, err := NewSmoothModel(300, 300, SmoothParams{}, rng)
 	if err != nil {
@@ -56,7 +56,7 @@ func TestSmoothModel24h(t *testing.T) {
 			clk.Advance(time.Second)
 			v := m.Next(clk.Now())
 			if v < lo || v > hi {
-				t.Fatalf("seed %d : %d hors [%d, %d]", seed, v, lo, hi)
+				t.Fatalf("seed %d: %d outside [%d, %d]", seed, v, lo, hi)
 			}
 			maxJump = max(maxJump, abs64(v-prev))
 			minSeen, maxSeen = min(minSeen, v), max(maxSeen, v)
@@ -66,13 +66,13 @@ func TestSmoothModel24h(t *testing.T) {
 		}
 		mean := sum / float64(n)
 		if math.Abs(mean-1000) > 0.10*1000 {
-			t.Errorf("seed %d : moyenne %.1f hors ±10 %% de 1000", seed, mean)
+			t.Errorf("seed %d: mean %.1f outside ±10%% of 1000", seed, mean)
 		}
 		if float64(maxJump) > 0.05*amp {
-			t.Errorf("seed %d : saut max %d > 5 %% de l'amplitude", seed, maxJump)
+			t.Errorf("seed %d : max jump %d > 5%% of amplitude", seed, maxJump)
 		}
 		if maxSeen-minSeen < amp/4 {
-			t.Errorf("seed %d : variation trop faible (%d..%d)", seed, minSeen, maxSeen)
+			t.Errorf("seed %d: variation too low (%d..%d)", seed, minSeen, maxSeen)
 		}
 	}
 }
@@ -91,18 +91,18 @@ func TestSmoothModelIrregularStepsAndDeterminism(t *testing.T) {
 	a, b := run(), run()
 	for i := range a {
 		if a[i] != b[i] {
-			t.Fatalf("non déterministe : %v vs %v", a, b)
+			t.Fatalf("non-deterministic: %v vs %v", a, b)
 		}
 		if a[i] < 100 || a[i] > 900 {
-			t.Fatalf("hors bornes : %d", a[i])
+			t.Fatalf("out of bounds: %d", a[i])
 		}
 	}
-	// temps qui recule ou immobile : valeur inchangée
+	// time going backwards or standing still: value unchanged
 	m := newSmooth(t, 100, 900, 3)
 	t0 := time.Unix(100, 0)
 	v := m.Next(t0)
 	if m.Next(t0) != v || m.Next(t0.Add(-time.Hour)) != v {
-		t.Error("valeur modifiée sans temps écoulé")
+		t.Error("value modified without elapsed time")
 	}
 }
 
@@ -112,19 +112,19 @@ func TestSmoothModelRegimeChange(t *testing.T) {
 	m.Next(clk.Now())
 	first := m.regimeAt.Sub(clk.Now())
 	if first < DefaultRegimeShort || first >= DefaultRegimeLong {
-		t.Fatalf("premier régime : %v", first)
+		t.Fatalf("first regime: %v", first)
 	}
 	means := map[float64]bool{m.mu0: true}
-	for i := 0; i < 24*60; i++ { // 24 h au pas d'1 min
+	for i := 0; i < 24*60; i++ { // 24 h in 1 min steps
 		clk.Advance(time.Minute)
 		m.Next(clk.Now())
 		means[m.mu0] = true
 	}
 	if len(means) < 10 {
-		t.Errorf("trop peu de régimes en 24 h : %d", len(means))
+		t.Errorf("too few regimes in 24 h: %d", len(means))
 	}
 	if len(means) > 50 {
-		t.Errorf("trop de régimes en 24 h : %d", len(means))
+		t.Errorf("too many regimes in 24 h: %d", len(means))
 	}
 }
 
@@ -135,16 +135,16 @@ func TestStepNoiseBounds(t *testing.T) {
 	for i := 0; i < 24*3600; i++ {
 		f = stepNoise(f, 1, rng)
 		if f < 0.8 || f > 1.2 {
-			t.Fatalf("facteur hors [0,8 ; 1,2] : %v", f)
+			t.Fatalf("factor outside [0.8, 1.2]: %v", f)
 		}
 		if math.Abs(f-prev) > 0.05 {
-			t.Fatalf("saut du facteur : %v -> %v", prev, f)
+			t.Fatalf("factor jump: %v -> %v", prev, f)
 		}
 		prev = f
 		sum += f
 	}
 	if m := sum / (24 * 3600); math.Abs(m-1) > 0.05 {
-		t.Errorf("moyenne du facteur %v", m)
+		t.Errorf("factor mean %v", m)
 	}
 }
 
@@ -158,7 +158,7 @@ func TestDispatcherNoiseSumAndZeroWeight(t *testing.T) {
 	d.UpdatePeers(h(1), 2, 10)
 	d.UpdatePeers(h(2), 5, 5)
 	d.UpdatePeers(h(3), 0, 20)
-	d.UpdatePeers(h(4), 8, 0) // sans leecher : jamais de vitesse
+	d.UpdatePeers(h(4), 8, 0) // without leecher: never any speed
 	varied := map[int64]bool{}
 	for i := 0; i < 3600; i++ {
 		clk.Advance(time.Second)
@@ -168,17 +168,17 @@ func TestDispatcherNoiseSumAndZeroWeight(t *testing.T) {
 		for _, s := range sp {
 			sum += s
 		}
-		want := model.Next(clk.Now()) // même instant : valeur inchangée
+		want := model.Next(clk.Now()) // same instant: value unchanged
 		if sum != want {
 			t.Fatalf("tick %d : somme %d != globale %d", i, sum, want)
 		}
 		if sp[h(4)] != 0 {
-			t.Fatalf("torrent sans leecher à %d o/s", sp[h(4)])
+			t.Fatalf("torrent without leecher at %d B/s", sp[h(4)])
 		}
 		varied[sp[h(1)]] = true
 	}
 	if len(varied) < 50 {
-		t.Errorf("vitesse du torrent trop constante : %d valeurs", len(varied))
+		t.Errorf("torrent speed too constant: %d values", len(varied))
 	}
 }
 

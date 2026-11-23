@@ -15,40 +15,40 @@ import (
 	"seedmirage/internal/tracker"
 )
 
-// Charge imposée aux trackers (revue renforcée) : seulement des torrents en
-// attente, seulement avec selection=swarm, et pour chaque tracker une requête
-// au plus toutes les scrapeMinGap (plus si le tracker annonce un
-// min_request_interval plus long). Un échec ou un tracker sans scrape bloque ce
-// tracker pendant scrapeMinGap. Une requête porte au plus 74 hashes en UDP
-// (BEP 15) et tracker.MaxHTTPScrapeHashes en HTTP : un tracker qui a plus de
-// torrents en attente que cela les voit tourner, les moins récemment scrapés
-// d'abord.
+// Load imposed on trackers: only pending
+// torrents, only with selection=swarm, and for each tracker at most one request
+// every scrapeMinGap (more if the tracker announces a longer
+// min_request_interval). A failure or a tracker without scrape blocks that
+// tracker for scrapeMinGap. A request carries at most 74 hashes in UDP
+// (BEP 15) and tracker.MaxHTTPScrapeHashes in HTTP: a tracker with more
+// pending torrents than that sees them rotate, the least recently scraped
+// first.
 const (
-	scrapeTick    = time.Minute      // période de la boucle ; ne déclenche une requête que si le tracker est libre
-	scrapeMinGap  = 30 * time.Minute // écart minimal entre deux requêtes au même tracker
-	scrapeTimeout = 2 * time.Minute  // borne d'une requête (UDP : 3 envois 15/30/60 s)
-	// swarmTTL : au-delà, un résultat est ignoré (essaim « inconnu »).
+	scrapeTick    = time.Minute      // loop period; only triggers a request if the tracker is free
+	scrapeMinGap  = 30 * time.Minute // minimum gap between two requests to the same tracker
+	scrapeTimeout = 2 * time.Minute  // bound of a request (UDP: 3 sends 15/30/60 s)
+	// swarmTTL: beyond it, a result is ignored (swarm "unknown").
 	swarmTTL = 3 * time.Hour
-	// idleRotationGap : écart minimal entre deux rotations pour inactivité.
+	// idleRotationGap: minimum gap between two rotations for inactivity.
 	idleRotationGap = 10 * time.Minute
 )
 
-// SwarmStat est l'essaim connu d'un torrent : seeders sans nous, leechers.
+// SwarmStat is the known swarm of a torrent: seeders excluding us, leechers.
 type SwarmStat struct {
 	Seeders, Leechers int
 	At                time.Time
 }
 
-// hostState : état de limitation d'un tracker (clé schéma://hôte:port).
+// hostState: rate-limiting state of a tracker (key scheme://host:port).
 type hostState struct {
-	next     time.Time // pas de requête avant
-	badUntil time.Time // échec ou scrape non supporté : ce tracker est écarté jusque-là
+	next     time.Time // no request before
+	badUntil time.Time // failure or unsupported scrape: this tracker is set aside until then
 }
 
-// SwarmCache garde le dernier essaim connu de chaque torrent (scrape des
-// torrents en attente, annonces des actifs) et l'état de limitation par
-// tracker. Verrou propre, jamais tenu pendant une I/O ni un appel hors du
-// cache : le SwarmSelector le lit sans jamais bloquer sur le réseau.
+// SwarmCache keeps the last known swarm of each torrent (scrape of
+// pending torrents, announces of active ones) and the rate-limiting state per
+// tracker. Own lock, never held during I/O or a call outside the
+// cache: the SwarmSelector reads it without ever blocking on the network.
 type SwarmCache struct {
 	clk clock.Clock
 
@@ -57,20 +57,20 @@ type SwarmCache struct {
 	hosts map[string]*hostState
 }
 
-// NewSwarmCache crée un cache vide.
+// NewSwarmCache creates an empty cache.
 func NewSwarmCache(clk clock.Clock) *SwarmCache {
 	return &SwarmCache{clk: clk, stats: make(map[torrent.InfoHash]SwarmStat), hosts: make(map[string]*hostState)}
 }
 
-// Set enregistre l'essaim de h (seeders déjà corrigés de −1 par l'appelant pour une annonce).
+// Set records the swarm of h (seeders already corrected by -1 by the caller for an announce).
 func (c *SwarmCache) Set(h torrent.InfoHash, seeders, leechers int) {
 	c.mu.Lock()
 	c.stats[h] = SwarmStat{Seeders: max(seeders, 0), Leechers: max(leechers, 0), At: c.clk.Now()}
 	c.mu.Unlock()
 }
 
-// Get renvoie l'essaim connu de h ; ok est faux s'il est inconnu ou plus
-// récent que swarmTTL n'autorise.
+// Get returns the known swarm of h; ok is false if it is unknown or older
+// than swarmTTL allows.
 func (c *SwarmCache) Get(h torrent.InfoHash) (SwarmStat, bool) {
 	now := c.clk.Now()
 	c.mu.Lock()
@@ -82,7 +82,7 @@ func (c *SwarmCache) Get(h torrent.InfoHash) (SwarmStat, bool) {
 	return s, true
 }
 
-// Score est bandwidth.Weight de l'essaim connu de h.
+// Score is bandwidth.Weight of the known swarm of h.
 func (c *SwarmCache) Score(h torrent.InfoHash) (float64, bool) {
 	s, ok := c.Get(h)
 	if !ok {
@@ -91,14 +91,14 @@ func (c *SwarmCache) Score(h torrent.InfoHash) (float64, bool) {
 	return bandwidth.Weight(s.Seeders, s.Leechers), true
 }
 
-// lastSeen : date du dernier résultat de h (zéro si jamais vu).
+// lastSeen: date of the last result for h (zero if never seen).
 func (c *SwarmCache) lastSeen(h torrent.InfoHash) time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.stats[h].At
 }
 
-// purge oublie les résultats périmés.
+// purge forgets stale results.
 func (c *SwarmCache) purge() {
 	now := c.clk.Now()
 	c.mu.Lock()
@@ -110,9 +110,9 @@ func (c *SwarmCache) purge() {
 	}
 }
 
-// due réserve une requête vers host : vrai (et prochaine échéance posée) si le
-// tracker est libre. La réservation précède la requête : une annulation ou un
-// échec ne permet jamais de la rejouer avant l'écart minimal.
+// due reserves a request to host: true (and next deadline set) if the
+// tracker is free. The reservation precedes the request: a cancellation or a
+// failure never allows replaying it before the minimum gap.
 func (c *SwarmCache) due(host string) bool {
 	now := c.clk.Now()
 	c.mu.Lock()
@@ -129,7 +129,7 @@ func (c *SwarmCache) due(host string) bool {
 	return true
 }
 
-// bad dit si le tracker est écarté (échec récent ou scrape non supporté).
+// bad says whether the tracker is set aside (recent failure or unsupported scrape).
 func (c *SwarmCache) bad(host string) bool {
 	now := c.clk.Now()
 	c.mu.Lock()
@@ -138,7 +138,7 @@ func (c *SwarmCache) bad(host string) bool {
 	return hs != nil && now.Before(hs.badUntil)
 }
 
-// fail écarte le tracker pendant scrapeMinGap.
+// fail sets the tracker aside for scrapeMinGap.
 func (c *SwarmCache) fail(host string) {
 	now := c.clk.Now()
 	c.mu.Lock()
@@ -148,7 +148,7 @@ func (c *SwarmCache) fail(host string) {
 	}
 }
 
-// minInterval allonge l'écart avant la prochaine requête à host (min_request_interval).
+// minInterval lengthens the gap before the next request to host (min_request_interval).
 func (c *SwarmCache) minInterval(host string, d time.Duration) {
 	if d <= scrapeMinGap {
 		return
@@ -161,11 +161,11 @@ func (c *SwarmCache) minInterval(host string, d time.Duration) {
 	}
 }
 
-// hostKey identifie un tracker : schéma, hôte et port. Les passkeys du chemin
-// n'en font pas partie : un tracker reçoit au plus une requête par écart minimal.
+// hostKey identifies a tracker: scheme, host and port. The passkeys in the path
+// are not part of it: a tracker receives at most one request per minimum gap.
 func hostKey(u *url.URL) string { return u.Scheme + "://" + u.Host }
 
-// scrapeBatchMax : taille maximale d'une requête pour le schéma de u.
+// scrapeBatchMax: maximum size of a request for the scheme of u.
 func scrapeBatchMax(u *url.URL) int {
 	if u.Scheme == "udp" {
 		return tracker.MaxScrapeHashes
@@ -173,8 +173,8 @@ func scrapeBatchMax(u *url.URL) int {
 	return tracker.MaxHTTPScrapeHashes
 }
 
-// scrapeURL choisit le tracker à scraper pour t : le premier, dans l'ordre des
-// tiers, qui n'est pas écarté et dont le schéma est géré.
+// scrapeURL chooses the tracker to scrape for t: the first, in tier order,
+// that is not set aside and whose scheme is handled.
 func (c *SwarmCache) scrapeURL(t *torrent.Torrent) *url.URL {
 	for _, tier := range t.Tiers {
 		for _, raw := range tier {
@@ -196,10 +196,10 @@ func (c *SwarmCache) scrapeURL(t *torrent.Torrent) *url.URL {
 	return nil
 }
 
-// applyScrapeProfile aligne les scrapes HTTP sur le profil actif : mêmes
-// en-têtes, et info_hash encodé comme le paramètre « info_hash » de la query
-// du profil (son encodage propre, sinon celui du profil). Appelé à la
-// construction et à chaque changement de profil ; ne fait aucune I/O.
+// applyScrapeProfile aligns HTTP scrapes with the active profile: same
+// headers, and info_hash encoded like the "info_hash" parameter of the profile
+// query (its own encoding, otherwise the profile's). Called at
+// construction and on every profile change; does no I/O.
 func (e *Engine) applyScrapeProfile(p *emulation.Profile) {
 	enc := p.Encoding
 	for _, prm := range p.Query {
@@ -213,7 +213,7 @@ func (e *Engine) applyScrapeProfile(p *emulation.Profile) {
 	e.mux.SetScrapeProfile(p.Headers, &enc)
 }
 
-// scrapeLoop lance un tour tout de suite puis à chaque tick, jusqu'à l'annulation de ctx.
+// scrapeLoop runs a round right away then on every tick, until ctx is canceled.
 func (e *Engine) scrapeLoop(ctx context.Context, tk clock.Ticker) {
 	defer tk.Stop()
 	e.scrapeRound(ctx)
@@ -233,10 +233,10 @@ type scrapeItem struct {
 	last time.Time
 }
 
-// scrapeRound scrape les torrents en attente, un lot par tracker libre. Les
-// requêtes d'un tour partent en parallèle (un tracker lent ne retarde pas les
-// autres) et le tour les attend : aucune goroutine ne survit à ctx. Aucun
-// verrou de l'engine n'est tenu pendant les requêtes.
+// scrapeRound scrapes the pending torrents, one batch per free tracker. The
+// requests of a round go out in parallel (a slow tracker does not delay the
+// others) and the round waits for them: no goroutine outlives ctx. No
+// engine lock is held during the requests.
 func (e *Engine) scrapeRound(ctx context.Context) {
 	e.mu.Lock()
 	cfg := e.cfg
@@ -249,7 +249,7 @@ func (e *Engine) scrapeRound(ctx context.Context) {
 		return
 	}
 	if _, paused := cfg.Schedule.PausedAt(e.clk.Now()); paused {
-		return // pause planifiée : aucune requête vers les trackers
+		return // scheduled pause: no request to trackers
 	}
 	e.cache.purge()
 
@@ -275,7 +275,7 @@ func (e *Engine) scrapeRound(ctx context.Context) {
 		if !e.cache.due(host) {
 			continue
 		}
-		// Les moins récemment scrapés d'abord (jamais scrapés en tête), ordre de la bibliothèque sinon.
+		// Least recently scraped first (never scraped at the head), library order otherwise.
 		sort.SliceStable(items, func(i, j int) bool { return items[i].last.Before(items[j].last) })
 		items = items[:min(len(items), scrapeBatchMax(items[0].u))]
 		wg.Go(func() { e.scrapeBatch(ctx, host, items) })
@@ -283,7 +283,7 @@ func (e *Engine) scrapeRound(ctx context.Context) {
 	wg.Wait()
 }
 
-// scrapeBatch envoie une requête pour items (même tracker) et range le résultat.
+// scrapeBatch sends a request for items (same tracker) and stores the result.
 func (e *Engine) scrapeBatch(ctx context.Context, host string, items []scrapeItem) {
 	hashes := make([]torrent.InfoHash, len(items))
 	for i, it := range items {
@@ -294,9 +294,9 @@ func (e *Engine) scrapeBatch(ctx context.Context, host string, items []scrapeIte
 	res, err := e.mux.Scrape(rctx, u, hashes)
 	release()
 	if err != nil {
-		if ctx.Err() == nil { // un arrêt n'est pas un échec du tracker
+		if ctx.Err() == nil { // a stop is not a tracker failure
 			e.cache.fail(host)
-			e.log.Debug("scrape échoué", "tracker", tracker.RedactURL(u), "torrents", len(hashes), "err", err)
+			e.log.Debug("scrape failed", "tracker", tracker.RedactURL(u), "torrents", len(hashes), "err", err)
 		}
 		return
 	}
@@ -313,11 +313,11 @@ func (e *Engine) scrapeBatch(ctx context.Context, host string, items []scrapeIte
 		}
 	}
 	e.cache.minInterval(host, minReq)
-	e.log.Debug("scrape", "tracker", tracker.RedactURL(u), "torrents", len(hashes), "connus", known)
+	e.log.Debug("scrape", "tracker", tracker.RedactURL(u), "torrents", len(hashes), "known", known)
 }
 
-// bestCandidate renvoie le torrent en attente de plus fort score (> 0), hors
-// exclude, ou nil. Lecture du cache seule, sans I/O.
+// bestCandidate returns the pending torrent with the highest score (> 0), excluding
+// exclude, or nil. Cache read only, no I/O.
 func (e *Engine) bestCandidate(exclude torrent.InfoHash) *torrent.Torrent {
 	e.mu.Lock()
 	active := make(map[torrent.InfoHash]bool, len(e.seeds))
@@ -338,12 +338,12 @@ func (e *Engine) bestCandidate(exclude torrent.InfoHash) *torrent.Torrent {
 	return best
 }
 
-// rotateIdle remplace un torrent actif sans leecher depuis cfg.RotateIdleAfter
-// (mesuré à partir des annonces réussies) par le meilleur candidat de score > 0.
-// Ne vaut que pour keepIdleTorrents=true : sinon l'essaim sans leecher est déjà
-// archivé (ReasonIdle). Le torrent remplacé reçoit « stopped », n'est pas
-// archivé et redevient candidat. Au plus une rotation toutes les idleRotationGap.
-// opMu tenu.
+// rotateIdle replaces an active torrent without leechers since cfg.RotateIdleAfter
+// (measured from successful announces) with the best candidate with score > 0.
+// Only applies to keepIdleTorrents=true: otherwise the swarm without leechers is already
+// archived (ReasonIdle). The replaced torrent receives "stopped", is not
+// archived and becomes a candidate again. At most one rotation every idleRotationGap.
+// opMu held.
 func (e *Engine) rotateIdle(parent context.Context, cfg config.Config, seeds []*seed) {
 	after := time.Duration(cfg.RotateIdleAfter)
 	if !cfg.KeepIdleTorrents || after <= 0 {
@@ -375,9 +375,9 @@ func (e *Engine) rotateIdle(parent context.Context, cfg config.Config, seeds []*
 		return
 	}
 	e.lastIdleRotation = now
-	e.log.Info("rotation : torrent sans leecher remplacé", "torrent", victim.t.InfoHash.Hex(), "remplaçant", cand.InfoHash.Hex())
+	e.log.Info("rotation: torrent without leecher replaced", "torrent", victim.t.InfoHash.Hex(), "replacement", cand.InfoHash.Hex())
 	if err := e.retire(parent, []drop{{s: victim}}); err != nil {
-		e.log.Warn("rotation: arrêt", "err", err)
+		e.log.Warn("rotation: stop", "err", err)
 	}
 	e.startOrDefer(cand)
 }

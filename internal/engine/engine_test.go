@@ -20,10 +20,10 @@ import (
 	"seedmirage/internal/trackertest"
 )
 
-// waitBound borne uniquement l'attente d'un test qui échoue : aucun test ne dort.
+// waitBound only bounds the wait of a failing test: no test sleeps.
 const waitBound = 10 * time.Second
 
-// firstSelector choisit les premiers candidats (triés par nom) : tests déterministes.
+// firstSelector picks the first candidates (sorted by name): deterministic tests.
 type firstSelector struct{}
 
 func (firstSelector) Pick(c []*torrent.Torrent, n int) []*torrent.Torrent {
@@ -60,14 +60,14 @@ func baseConfig() config.Config {
 	cfg.SpeedModel = config.SpeedModelUniform
 	cfg.UploadRateMin, cfg.UploadRateMax = 1000, 1000
 	cfg.MaxActiveTorrents = 2
-	cfg.Selection = config.SelectionRandom // pas de scrape dans les tests qui comptent les requêtes ; SwarmSelector : scrape_test.go
+	cfg.Selection = config.SelectionRandom // no scrape in tests that count requests; SwarmSelector: scrape_test.go
 	cfg.Profile = "qbittorrent-5.3.0"
 	cfg.StartRamp, cfg.StartSpread, cfg.MinSession = 0, 0, 0 // temporal realism has its own tests (timing_test.go)
 	cfg.Caps.SwarmBudget = false                             // the swarm budget has its own test (swarm_budget_test.go)
 	return cfg
 }
 
-// newHarness crée l'engine ; les trackers factices doivent être créés avant (nettoyage dans l'ordre inverse).
+// newHarness creates the engine; fake trackers must be created before (cleanup in reverse order).
 func newHarness(t *testing.T, mut func(*config.Config)) *harness {
 	t.Helper()
 	root := t.TempDir()
@@ -88,7 +88,7 @@ func newHarness(t *testing.T, mut func(*config.Config)) *harness {
 	h.evs = ch
 	var sel Selector = firstSelector{}
 	if cfg.Selection == config.SelectionSwarm {
-		sel = nil // sélecteur par défaut : SwarmSelector
+		sel = nil // default selector: SwarmSelector
 	}
 	eng, err := New(Options{
 		Config: cfg, TorrentsDir: h.dir, ArchiveDir: h.archive, StatePath: h.state, Clock: h.clk, Bus: bus,
@@ -106,10 +106,10 @@ func newHarness(t *testing.T, mut func(*config.Config)) *harness {
 	return h
 }
 
-// torrent écrit torrents/<name>.torrent annoncé sur trk et renvoie son info_hash.
+// torrent writes torrents/<name>.torrent announced on trk and returns its info_hash.
 func (h *harness) torrent(name string, trk *trackertest.HTTPTracker) torrent.InfoHash {
 	h.t.Helper()
-	// 1 Gio : assez gros pour que le plafond de demande de l'essaim ne bride pas les tests.
+	// 1 GiB: big enough for the swarm demand cap not to throttle the tests.
 	o := torrenttest.Options{Name: name, Announce: trk.AnnounceURL(), Length: 1 << 30, PieceLength: 1 << 24}
 	if err := os.WriteFile(filepath.Join(h.dir, name+".torrent"), torrenttest.Build(o), 0o600); err != nil {
 		h.t.Fatal(err)
@@ -124,7 +124,7 @@ func (h *harness) start() {
 	}
 }
 
-// wait renvoie le premier événement non encore consommé qui satisfait pred.
+// wait returns the first not-yet-consumed event that satisfies pred.
 func (h *harness) wait(desc string, pred func(events.Event) bool) events.Event {
 	h.t.Helper()
 	deadline := time.NewTimer(waitBound)
@@ -141,13 +141,13 @@ func (h *harness) wait(desc string, pred func(events.Event) bool) events.Event {
 			h.hist = append(h.hist, ev)
 			h.taken = append(h.taken, false)
 		case <-deadline.C:
-			h.t.Fatalf("événement attendu non reçu: %s (reçus: %v)", desc, h.types())
+			h.t.Fatalf("expected event not received: %s (received: %v)", desc, h.types())
 			return events.Event{}
 		}
 	}
 }
 
-// drain lit sans bloquer les événements déjà publiés.
+// drain reads without blocking the events already published.
 func (h *harness) drain() {
 	for {
 		select {
@@ -188,7 +188,7 @@ func ofType(typ events.Type) func(events.Event) bool {
 	return func(ev events.Event) bool { return ev.Type == typ }
 }
 
-// param renvoie la valeur décodée d'un paramètre de query brut.
+// param returns the decoded value of a raw query parameter.
 func param(r trackertest.Request, key string) string {
 	for _, kv := range strings.Split(r.RawQuery, "&") {
 		k, v, _ := strings.Cut(kv, "=")
@@ -214,7 +214,7 @@ func requestsFor(trk *trackertest.HTTPTracker, hash torrent.InfoHash) (out []tra
 	return out
 }
 
-// swarm répond avec un essaim par info_hash (hex) ; défaut 10 seeders, 5 leechers.
+// swarm answers with one swarm per info_hash (hex); default 10 seeders, 5 leechers.
 func swarm(trk *trackertest.HTTPTracker, by map[string][2]int) {
 	trk.Respond(func(r trackertest.Request) trackertest.Response {
 		s, ok := by[reqHash(r)]
@@ -227,11 +227,11 @@ func swarm(trk *trackertest.HTTPTracker, by map[string][2]int) {
 
 func TestRotationOnRatio(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
-	h := newHarness(t, func(c *config.Config) { c.RatioTarget = 0.001 }) // 0,001 × 1 Gio = 1 Mio
+	h := newHarness(t, func(c *config.Config) { c.RatioTarget = 0.001 }) // 0.001 × 1 GiB = 1 MiB
 	a := h.torrent("a", trk)
 	b := h.torrent("b", trk)
 	c := h.torrent("c", trk)
-	// a a presque toute la bande passante (poids ~ leechers²/(seeders+leechers)) : il atteint seul le ratio.
+	// a has almost all the bandwidth (weight ~ leechers²/(seeders+leechers)): it reaches the ratio alone.
 	swarm(trk, map[string][2]int{a.Hex(): {10, 100}, b.Hex(): {10, 1}, c.Hex(): {10, 1}})
 
 	h.start()
@@ -321,8 +321,8 @@ func TestHotAddAndRemove(t *testing.T) {
 	h.wait("seed.started a", is(events.SeedStarted, a))
 
 	b := h.torrent("b", trk)
-	h.clk.BlockUntil(waiters)      // timer de l'announcer de a enregistré : sinon l'avance est perdue
-	h.clk.Advance(5 * time.Second) // un cycle de scan
+	h.clk.BlockUntil(waiters)      // timer of a's announcer registered: otherwise the advance is lost
+	h.clk.Advance(5 * time.Second) // one scan cycle
 	h.wait("seed.started b", is(events.SeedStarted, b))
 	if n := len(requestsFor(trk, b)); n == 0 {
 		trk.WaitRequests(2, waitBound)
@@ -331,7 +331,7 @@ func TestHotAddAndRemove(t *testing.T) {
 	if err := os.Remove(filepath.Join(h.dir, "a.torrent")); err != nil {
 		t.Fatal(err)
 	}
-	h.clk.BlockUntil(waiters + 1) // timers des announcers de a et b enregistrés
+	h.clk.BlockUntil(waiters + 1) // timers of a's and b's announcers registered
 	h.clk.Advance(5 * time.Second)
 	h.wait("seed.stopped a", is(events.SeedStopped, a))
 	reqs := requestsFor(trk, a)
@@ -492,9 +492,9 @@ func TestSeedersCorrectedExactlyOnce(t *testing.T) {
 	h := newHarness(t, nil)
 	a := h.torrent("a", trk)
 	b := h.torrent("b", trk)
-	// Bruts du tracker : a = 1 seeder (nous), 1 leecher ; b = 1 seeder, 2 leechers.
-	// Corrigés d'une seule fois : poids a = 1·1/1 = 1, b = 2·2/2 = 2, donc vitesse(b) = 2 × vitesse(a).
-	// Corrigés deux fois (ou jamais) : le rapport serait 1 ou 2,67.
+	// Raw from the tracker: a = 1 seeder (us), 1 leecher; b = 1 seeder, 2 leechers.
+	// Corrected once: weight a = 1·1/1 = 1, b = 2·2/2 = 2, so speed(b) = 2 × speed(a).
+	// Corrected twice (or never): the ratio would be 1 or 2.67.
 	swarm(trk, map[string][2]int{a.Hex(): {1, 1}, b.Hex(): {1, 2}})
 	h.start()
 	h.wait("announce.ok a", is(events.AnnounceOK, a))
@@ -569,7 +569,7 @@ func TestStopMuteTrackerBoundedTo10Seconds(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- h.eng.Stop(context.Background()) }()
 	good.WaitRequests(2, waitBound) // started + stopped
-	mute.WaitRequests(2, waitBound) // le stopped est arrivé mais reste sans réponse
+	mute.WaitRequests(2, waitBound) // the stopped arrived but stays unanswered
 
 	select {
 	case err := <-done:
@@ -593,7 +593,7 @@ func TestStopMuteTrackerBoundedTo10Seconds(t *testing.T) {
 func TestSlowSubscriberDoesNotBlockEngine(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	h := newHarness(t, func(c *config.Config) { c.MaxActiveTorrents = 3 })
-	slow, cancel := h.eng.Bus().Subscribe(1) // ne lit jamais pendant le scénario
+	slow, cancel := h.eng.Bus().Subscribe(1) // never reads during the scenario
 	defer cancel()
 	var hashes []torrent.InfoHash
 	for _, n := range []string{"a", "b", "c"} {
@@ -614,7 +614,7 @@ func TestSlowSubscriberDoesNotBlockEngine(t *testing.T) {
 	case <-time.After(waitBound):
 		t.Fatal("engine blocked by a slow subscriber")
 	}
-	<-slow // le seul événement tamponné
+	<-slow // the only buffered event
 	h.eng.Bus().Publish(events.Event{Type: events.ConfigChanged})
 	if ev := <-slow; ev.Dropped == 0 {
 		t.Errorf("slow subscriber was not told about dropped events: %+v", ev)
@@ -678,15 +678,15 @@ func TestNewValidates(t *testing.T) {
 func TestCapsAppliedAndHot(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	h := newHarness(t, func(c *config.Config) { c.MaxActiveTorrents = 1 })
-	a := h.torrent("a", trk) // essaim par défaut : 5 leechers
+	a := h.torrent("a", trk) // default swarm: 5 leechers
 	h.start()
 	h.wait("announce.ok", is(events.AnnounceOK, a))
 	if got := h.eng.Snapshot().Speed; got != 1000*1024 {
-		t.Fatalf("speed = %d, want %d (défauts : 5 × 500 Kio/s > 1000 Kio/s)", got, 1000*1024)
+		t.Fatalf("speed = %d, want %d (defaults: 5 × 500 KiB/s > 1000 KiB/s)", got, 1000*1024)
 	}
 	cfg := baseConfig()
 	cfg.MaxActiveTorrents = 1
-	cfg.Caps.PerLeecherMax = 100 // 5 leechers × 100 Kio/s
+	cfg.Caps.PerLeecherMax = 100 // 5 leechers × 100 KiB/s
 	if err := h.eng.ApplyConfig(cfg); err != nil {
 		t.Fatal(err)
 	}

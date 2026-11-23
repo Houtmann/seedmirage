@@ -45,7 +45,7 @@ func newObsEnv(t *testing.T, metrics bool, logs LogSource) (*dashEnv, *clock.Fak
 func TestStatusPage(t *testing.T) {
 	ring := logring.New(100)
 	lg := slog.New(logring.NewHandler(slog.NewTextHandler(io.Discard, nil), ring))
-	lg.Warn("annonce échouée", "tracker", "https://t.example/announce/0123456789abcdef0123?passkey=PK")
+	lg.Warn("announce failed", "tracker", "https://t.example/announce/0123456789abcdef0123?passkey=PK")
 	env, clk := newObsEnv(t, false, ring)
 	clk.Advance(3*time.Hour + 5*time.Minute)
 
@@ -56,7 +56,7 @@ func TestStatusPage(t *testing.T) {
 	if st != http.StatusOK {
 		t.Fatalf("status %d", st)
 	}
-	for _, want := range []string{"v-test", "3 h 5 min", "/data/seedmirage", "qbittorrent-5.3", "annonce échouée", "WARN", "Goroutines", `href="/status"`} {
+	for _, want := range []string{"v-test", "3 h 5 min", "/data/seedmirage", "qbittorrent-5.3", "announce failed", "WARN", "Goroutines", `href="/status"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("status page lacks %q", want)
 		}

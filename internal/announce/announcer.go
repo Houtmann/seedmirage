@@ -1,13 +1,13 @@
-// Package announce contient l'announcer : un par torrent actif, il envoie
-// started, les annonces régulières et stopped aux trackers du torrent.
+// Package announce contains the announcer: one per active torrent, it sends
+// started, the regular announces and stopped to the torrent's trackers.
 //
-// Invariants tenus ici :
-//  1. l'uploaded envoyé ne décroît jamais pendant une session (clampé sur le
-//     dernier envoi), downloaded ≤ taille, left ≥ 0 ;
-//  2. deux annonces régulières réussies sont espacées d'au moins `min
-//     interval` (ou `interval` s'il est absent) ; seuls started, stopped et la
-//     reprise après échec (backoff) échappent à cette règle ;
-//  4. un seul stopped est envoyé, borné par Options.StopTimeout.
+// Invariants held here:
+//  1. the uploaded sent never decreases during a session (clamped to the
+//     last value sent), downloaded ≤ size, left ≥ 0;
+//  2. two successful regular announces are spaced by at least `min
+//     interval` (or `interval` if absent); only started, stopped and the
+//     retry after failure (backoff) escape this rule;
+//  4. a single stopped is sent, bounded by Options.StopTimeout.
 package announce
 
 import (
@@ -27,109 +27,109 @@ import (
 
 // Erreurs sentinelles.
 var (
-	// ErrNoTrackers : le torrent n'a aucune URL de tracker exploitable.
-	ErrNoTrackers = errors.New("announce: aucun tracker exploitable")
-	// ErrAlreadyStarted : Start appelé deux fois.
-	ErrAlreadyStarted = errors.New("announce: déjà démarré")
-	// ErrStopped : Start appelé après Stop.
-	ErrStopped = errors.New("announce: arrêté")
+	// ErrNoTrackers: the torrent has no usable tracker URL.
+	ErrNoTrackers = errors.New("announce: no usable tracker")
+	// ErrAlreadyStarted: Start called twice.
+	ErrAlreadyStarted = errors.New("announce: already started")
+	// ErrStopped: Start called after Stop.
+	ErrStopped = errors.New("announce: stopped")
 )
 
-// Emulator produit les annonces (satisfait par *emulation.Emulator).
+// Emulator produces the announces (satisfied by *emulation.Emulator).
 type Emulator interface {
 	BuildAnnounce(p emulation.AnnounceParams) (emulation.Announce, error)
 }
 
-// Stats est l'état de transfert du torrent au moment d'une annonce.
+// Stats is the torrent's transfer state at the time of an announce.
 type Stats struct {
 	Uploaded   int64
 	Downloaded int64
 	Left       int64
 }
 
-// StatsSource fournit les compteurs du torrent ; appelée depuis la goroutine de l'announcer.
+// StatsSource provides the torrent's counters; called from the announcer's goroutine.
 type StatsSource interface{ Stats() Stats }
 
-// Deps regroupe les collaborateurs injectés.
+// Deps groups the injected collaborators.
 type Deps struct {
 	Emulator Emulator
-	// Trackers renvoie le client adapté au schéma de l'URL (nil : URL ignorée, comptée en échec).
+	// Trackers returns the client suited to the URL scheme (nil: URL ignored, counted as a failure).
 	Trackers func(*url.URL) tracker.Client
 	Stats    StatsSource
 	Clock    clock.Clock
-	// Rand sert au mélange des tiers et au jitter ; il ne doit être utilisé par personne d'autre.
+	// Rand is used for tier shuffling and jitter; nobody else may use it.
 	Rand *rand.Rand
-	// Events est optionnel.
+	// Events is optional.
 	Events Sink
 }
 
-// Phase est la phase de vie d'un announcer.
+// Phase is the life phase of an announcer.
 type Phase uint8
 
 // Phases.
 const (
-	PhaseIdle     Phase = iota // créé, pas démarré
+	PhaseIdle     Phase = iota // created, not started
 	PhaseRunning               // goroutine active
-	PhaseStopping              // Stop demandé
-	PhaseStopped               // terminé (arrêt demandé ou contexte annulé)
-	PhaseFailed                // abandonné après trop d'échecs
+	PhaseStopping              // Stop requested
+	PhaseStopped               // finished (stop requested or context cancelled)
+	PhaseFailed                // given up after too many failures
 )
 
-// State est une photo de l'announcer, sûre à lire depuis n'importe quelle goroutine.
+// State is a snapshot of the announcer, safe to read from any goroutine.
 type State struct {
 	Phase Phase
-	// Tracker : URL du tracker courant (masquée), vide avant le premier succès.
+	// Tracker: URL of the current tracker (redacted), empty before the first success.
 	Tracker string
-	// TrackerID : dernier trackerid reçu du tracker courant.
+	// TrackerID: last trackerid received from the current tracker.
 	TrackerID string
-	// NextEvent : événement de la prochaine annonce.
+	// NextEvent: event of the next announce.
 	NextEvent emulation.Event
-	// NextAnnounce : échéance prévue (zéro si une annonce est en cours ou aucune planifiée).
+	// NextAnnounce: planned deadline (zero if an announce is in progress or none is scheduled).
 	NextAnnounce time.Time
 	LastAnnounce time.Time
 	Interval     time.Duration
 	MinInterval  time.Duration
-	// Failures : cycles d'annonce échoués consécutifs.
+	// Failures: consecutive failed announce cycles.
 	Failures int
-	// Seeders et Leechers : valeurs brutes de la dernière réponse (0 tant que Announced est faux).
+	// Seeders and Leechers: raw values from the last response (0 as long as Announced is false).
 	Seeders  int
 	Leechers int
-	// Announced : au moins une annonce a réussi pendant cette session.
+	// Announced: at least one announce succeeded during this session.
 	Announced bool
-	// Uploaded : dernier uploaded envoyé au tracker.
+	// Uploaded: last uploaded sent to the tracker.
 	Uploaded int64
 }
 
 type trackerRef struct {
 	u   *url.URL
-	key string // u.String(), clé des maps
+	key string // u.String(), key of the maps
 }
 
-// Announcer annonce un torrent. Créer avec New, démarrer avec Start, arrêter avec Stop.
+// Announcer announces a torrent. Create with New, start with Start, stop with Stop.
 type Announcer struct {
 	t    *torrent.Torrent
 	deps Deps
 	opts Options
 
-	// Propriété exclusive de la goroutine (après Start).
+	// Exclusively owned by the goroutine (after Start).
 	tiers       [][]trackerRef
 	trackerIDs  map[string]string
-	current     string // clé du tracker qui nous connaît (dernier succès)
-	startedOK   bool   // un started a réussi : le tracker nous connaît
+	current     string // key of the tracker that knows us (last success)
+	startedOK   bool   // a started succeeded: the tracker knows us
 	stoppedSent bool
 	lastUp      int64
-	// lastDown et lastLeft : derniers downloaded/left envoyés (invariant 1 :
-	// downloaded ne décroît pas, left ne croît pas au sein d'une session).
+	// lastDown and lastLeft: last downloaded/left sent (invariant 1:
+	// downloaded does not decrease, left does not increase within a session).
 	lastDown      int64
 	lastLeft      int64
 	haveLeft      bool
-	completedSent bool // un completed a réussi (goroutine seule)
+	completedSent bool // a completed succeeded (goroutine only)
 	failures      int
 
 	mu sync.Mutex
-	// completedReq : NotifyCompleted a été appelé (sous mu).
+	// completedReq: NotifyCompleted was called (under mu).
 	completedReq bool
-	// wake réveille l'attente entre deux annonces (capacité 1).
+	// wake wakes the wait between two announces (capacity 1).
 	wake     chan struct{}
 	state    State
 	started  bool
@@ -139,15 +139,15 @@ type Announcer struct {
 
 	stopCh chan struct{}
 	done   chan struct{}
-	// stopErr est écrit par la goroutine avant la fermeture de done.
+	// stopErr is written by the goroutine before done is closed.
 	stopErr error
 }
 
-// New prépare un announcer. Les URL de chaque tiers sont mélangées (deps.Rand) ;
-// les URL illisibles sont ignorées. Rien n'est envoyé avant Start.
+// New prepares an announcer. The URLs of each tier are shuffled (deps.Rand);
+// unreadable URLs are ignored. Nothing is sent before Start.
 func New(t *torrent.Torrent, deps Deps, opts Options) (*Announcer, error) {
 	if t == nil || deps.Emulator == nil || deps.Trackers == nil || deps.Stats == nil || deps.Clock == nil || deps.Rand == nil {
-		return nil, errors.New("announce: torrent, émulateur, trackers, stats, horloge et aléa obligatoires")
+		return nil, errors.New("announce: torrent, emulator, trackers, stats, clock and rand are required")
 	}
 	opts = opts.withDefaults()
 	// An emulator that exposes its profile (*emulation.Emulator) tunes the
@@ -186,15 +186,15 @@ func New(t *torrent.Torrent, deps Deps, opts Options) (*Announcer, error) {
 	return a, nil
 }
 
-// Snapshot renvoie l'état courant.
+// Snapshot returns the current state.
 func (a *Announcer) Snapshot() State {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.state
 }
 
-// Start lance la goroutine : started immédiat, puis annonces régulières.
-// Annuler ctx arrête l'announcer SANS envoyer stopped ; pour un arrêt propre, appeler Stop.
+// Start launches the goroutine: immediate started, then regular announces.
+// Cancelling ctx stops the announcer WITHOUT sending stopped; for a clean stop, call Stop.
 func (a *Announcer) Start(ctx context.Context) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -210,10 +210,10 @@ func (a *Announcer) Start(ctx context.Context) error {
 	return nil
 }
 
-// Stop envoie stopped (une seule fois, borné par Options.StopTimeout et ctx) si
-// le tracker nous connaît, interrompt une annonce en cours, et attend la fin de
-// la goroutine. Idempotent ; les appels suivants attendent aussi et renvoient
-// la même erreur. Sans Start préalable, ne fait rien.
+// Stop sends stopped (only once, bounded by Options.StopTimeout and ctx) if
+// the tracker knows us, interrupts an announce in progress, and waits for the end of
+// the goroutine. Idempotent; subsequent calls also wait and return
+// the same error. Without a prior Start, does nothing.
 func (a *Announcer) Stop(ctx context.Context) error {
 	a.mu.Lock()
 	if !a.started {
@@ -240,16 +240,16 @@ func (a *Announcer) Stop(ctx context.Context) error {
 	case <-a.done:
 		return a.stopErr
 	case <-ctx.Done():
-		return fmt.Errorf("announce %s: attente de l'arrêt: %w", a.t.InfoHash, ctx.Err())
+		return fmt.Errorf("announce %s: waiting for stop: %w", a.t.InfoHash, ctx.Err())
 	}
 }
 
-// NotifyCompleted signale que le torrent est entièrement « téléchargé » :
-// l'announcer envoie un unique `completed` dès que possible (sans attendre
-// l'intervalle, exception admise à l'invariant 2 comme started et stopped),
-// après un `started` réussi ; en cas d'échec il est retenté avec le backoff.
-// Jamais bloquant, idempotent ; sans effet après Stop. À n'appeler que pour un
-// torrent qui a démarré incomplet : un torrent déjà complet ne reçoit pas de
+// NotifyCompleted signals that the torrent is fully "downloaded":
+// the announcer sends a single `completed` as soon as possible (without waiting
+// for the interval, an exception allowed to invariant 2 like started and stopped),
+// after a successful `started`; on failure it is retried with the backoff.
+// Never blocking, idempotent; no effect after Stop. To be called only for a
+// torrent that started incomplete: an already complete torrent does not receive
 // completed.
 func (a *Announcer) NotifyCompleted() {
 	a.mu.Lock()
@@ -261,8 +261,8 @@ func (a *Announcer) NotifyCompleted() {
 	}
 }
 
-// completedDue : un completed a été demandé, pas encore envoyé, et le tracker
-// nous connaît (started réussi).
+// completedDue: a completed was requested, not yet sent, and the tracker
+// knows us (started succeeded).
 func (a *Announcer) completedDue() bool {
 	if a.completedSent || !a.startedOK {
 		return false
@@ -278,7 +278,7 @@ func (a *Announcer) emit(ev Event) {
 	}
 }
 
-// begin ouvre le contexte d'une annonce, annulable par Stop ; ok vaut false si l'arrêt est demandé.
+// begin opens the context of an announce, cancellable by Stop; ok is false if stop is requested.
 func (a *Announcer) begin(parent context.Context) (context.Context, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -328,7 +328,7 @@ func (a *Announcer) run(ctx context.Context) {
 				a.finish(a.exitReason(ctx))
 				return
 			}
-			if woken { // completed demandé pendant l'attente
+			if woken { // completed requested during the wait
 				event, delay = emulation.EventCompleted, 0
 			}
 		}
@@ -359,7 +359,7 @@ func (a *Announcer) run(ctx context.Context) {
 		}
 		a.failures = 0
 		a.setFailures(0)
-		event = emulation.EventNone // un completed non envoyé (autre tracker) est replanifié en tête de boucle
+		event = emulation.EventNone // an unsent completed (other tracker) is rescheduled at the top of the loop
 		delay = a.nextDelay(resp)
 		a.setNext(event, a.deps.Clock.Now().Add(delay))
 	}
@@ -375,9 +375,9 @@ func (a *Announcer) exitReason(ctx context.Context) exitReason {
 	return exitStop
 }
 
-// wait attend d (horloge injectée). ok est faux si l'arrêt est demandé ou le
-// contexte annulé. Si wakeable, woken est vrai quand un completed devient dû
-// avant l'échéance ; les réveils sans objet sont ignorés et l'attente continue.
+// wait waits for d (injected clock). ok is false if stop is requested or the
+// context cancelled. If wakeable, woken is true when a completed becomes due
+// before the deadline; pointless wake-ups are ignored and the wait continues.
 func (a *Announcer) wait(ctx context.Context, d time.Duration, wakeable bool) (woken, ok bool) {
 	deadline := a.deps.Clock.Now().Add(d)
 	var wake <-chan struct{}
@@ -431,8 +431,8 @@ func (a *Announcer) currentRedacted() string {
 	return ""
 }
 
-// params prépare les paramètres d'une annonce ; les compteurs sont clampés
-// (invariant 1) : uploaded ne décroît pas, downloaded ≤ taille, left ∈ [0, taille].
+// params prepares the parameters of an announce; counters are clamped
+// (invariant 1): uploaded does not decrease, downloaded ≤ size, left ∈ [0, size].
 func (a *Announcer) params(ev emulation.Event, trackerID string) emulation.AnnounceParams {
 	s := a.deps.Stats.Stats()
 	if s.Uploaded < a.lastUp {
@@ -468,7 +468,7 @@ func (a *Announcer) params(ev emulation.Event, trackerID string) emulation.Annou
 	}
 }
 
-// send exécute une annonce vers un tracker.
+// send executes an announce to a tracker.
 func (a *Announcer) send(ctx context.Context, r trackerRef, ev emulation.Event) (*tracker.Response, error) {
 	p := a.params(ev, a.trackerIDs[r.key])
 	a.mu.Lock()
@@ -486,9 +486,9 @@ func (a *Announcer) send(ctx context.Context, r trackerRef, ev emulation.Event) 
 	return c.Announce(ctx, r.u, ann, p)
 }
 
-// cycle essaie les trackers dans l'ordre des tiers jusqu'au premier succès.
-// Un tracker différent du tracker courant reçoit un started (nouveau tracker).
-// Le succès promeut l'URL en tête de son tiers.
+// cycle tries the trackers in tier order until the first success.
+// A tracker different from the current tracker receives a started (new tracker).
+// Success promotes the URL to the head of its tier.
 func (a *Announcer) cycle(ctx context.Context, planned emulation.Event) (*tracker.Response, error) {
 	var lastErr error
 	for ti, tier := range a.tiers {
@@ -503,7 +503,7 @@ func (a *Announcer) cycle(ctx context.Context, planned emulation.Event) (*tracke
 			}
 			if err != nil {
 				lastErr = err
-				a.opts.Logger.Warn("annonce échouée", "torrent", a.t.InfoHash.Hex(), "tracker", tracker.RedactURL(r.u), "event", ev.String(), "err", tracker.RedactText(err.Error()))
+				a.opts.Logger.Warn("announce failed", "torrent", a.t.InfoHash.Hex(), "tracker", tracker.RedactURL(r.u), "event", ev.String(), "err", tracker.RedactText(err.Error()))
 				continue
 			}
 			tier[0], tier[ui] = tier[ui], tier[0]
@@ -540,10 +540,10 @@ func (a *Announcer) onSuccess(r trackerRef, ev emulation.Event, resp *tracker.Re
 	a.mu.Unlock()
 }
 
-// nextDelay calcule le délai avant la prochaine annonce régulière : interval
-// (défaut, borné à [MinInterval, MaxInterval]), jamais inférieur à `min
-// interval` (ou à interval s'il est absent), avec jitter symétrique réfléchi
-// au-dessus du plancher.
+// nextDelay computes the delay before the next regular announce: interval
+// (default, bounded to [MinInterval, MaxInterval]), never lower than `min
+// interval` (or than interval if absent), with symmetric jitter reflected
+// above the floor.
 func (a *Announcer) nextDelay(resp *tracker.Response) time.Duration {
 	iv := resp.Interval
 	if iv <= 0 {
@@ -568,7 +568,7 @@ func (a *Announcer) nextDelay(resp *tracker.Response) time.Duration {
 	return delay
 }
 
-// backoff : min(base × 2^(n-1), max) ± jitter relatif ; n ≥ 1 est le nombre d'échecs consécutifs.
+// backoff: min(base × 2^(n-1), max) ± relative jitter; n ≥ 1 is the number of consecutive failures.
 func (a *Announcer) backoff(n int) time.Duration {
 	d := a.opts.BackoffBase
 	for i := 1; i < n && d < a.opts.BackoffMax; i++ {
@@ -588,8 +588,8 @@ func abs(d time.Duration) time.Duration {
 	return d
 }
 
-// finish termine la goroutine : envoie stopped si le tracker nous connaît
-// (arrêt demandé ou abandon sur échecs), puis émet Stopped.
+// finish ends the goroutine: sends stopped if the tracker knows us
+// (stop requested or giving up after failures), then emits Stopped.
 func (a *Announcer) finish(why exitReason) {
 	var sent bool
 	var err error
@@ -609,9 +609,9 @@ func (a *Announcer) finish(why exitReason) {
 	a.emit(Stopped{Torrent: a.t.InfoHash, Sent: sent, Err: err})
 }
 
-// sendStopped envoie l'unique stopped au tracker courant, borné par StopTimeout (horloge injectée).
+// sendStopped sends the single stopped to the current tracker, bounded by StopTimeout (injected clock).
 func (a *Announcer) sendStopped() error {
-	a.stoppedSent = true // posé avant l'envoi : jamais deux stopped, même en cas d'échec
+	a.stoppedSent = true // set before sending: never two stoppeds, even on failure
 	parent := context.Background()
 	a.mu.Lock()
 	if a.stopCtx != nil {
@@ -638,8 +638,8 @@ func (a *Announcer) sendStopped() error {
 	return nil
 }
 
-// withClockTimeout dérive un contexte annulé après d sur l'horloge injectée.
-// release arrête la goroutine auxiliaire et l'attend.
+// withClockTimeout derives a context cancelled after d on the injected clock.
+// release stops the auxiliary goroutine and waits for it.
 func withClockTimeout(parent context.Context, clk clock.Clock, d time.Duration) (context.Context, func()) {
 	ctx, cancel := context.WithCancel(parent)
 	tm := clk.NewTimer(d)

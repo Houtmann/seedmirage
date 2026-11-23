@@ -11,9 +11,9 @@ import (
 	"seedmirage/internal/regexgen"
 )
 
-// assertSameShape vérifie que le profil déduit produit les mêmes requêtes que
-// la référence, à l'aléa près : mêmes paramètres, gabarits, omissions, encodage,
-// en-têtes, numwant, préfixe et portées.
+// assertSameShape checks that the deduced profile produces the same requests as
+// the reference, up to randomness: same parameters, templates, omissions, encoding,
+// headers, numwant, prefix and scopes.
 func assertSameShape(t *testing.T, got, want *emulation.Profile) {
 	t.Helper()
 	if got.Family != want.Family || got.Version != want.Version {
@@ -49,12 +49,12 @@ func assertSameShape(t *testing.T, got, want *emulation.Profile) {
 	if (got.Key == nil) != (want.Key == nil) || got.Key != nil && got.Key.Renewal != want.Key.Renewal {
 		t.Errorf("key = %+v, want %+v", got.Key, want.Key)
 	}
-	// Même alphabet de suffixe et de key : les deux motifs acceptent les mêmes octets.
+	// Same suffix and key alphabet: both patterns accept the same bytes.
 	class := func(p string) string { return p[:strings.LastIndex(p, "{")] }
 	sameClass := func(a, b string) {
 		for c := 0; c < 256; c++ {
 			if regexgen.Matches(class(a), []byte{byte(c)}) != regexgen.Matches(class(b), []byte{byte(c)}) {
-				t.Errorf("motifs %s et %s diffèrent sur l'octet 0x%02X", a, b, c)
+				t.Errorf("patterns %s and %s differ on byte 0x%02X", a, b, c)
 				return
 			}
 		}
@@ -81,7 +81,7 @@ func inferFrom(t *testing.T, ref string, ip netip.Addr, usePrivate bool) (*Resul
 		t.Fatalf("Infer: %v\n%s", err, res.Markdown())
 	}
 	if res.Profile == nil {
-		t.Fatalf("pas de profil\n%s", res.Markdown())
+		t.Fatalf("no profile\n%s", res.Markdown())
 	}
 	return res, prof, s.recs, priv
 }
@@ -91,20 +91,20 @@ func TestInferQBittorrent(t *testing.T) {
 		name string
 		ip   netip.Addr
 	}{
-		{"sans IP", netip.Addr{}},
-		{"avec IP (ip, ipv4 des torrents privés)", netip.MustParseAddr("192.0.2.10")},
+		{"without IP", netip.Addr{}},
+		{"with IP (ip, ipv4 of private torrents)", netip.MustParseAddr("192.0.2.10")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			res, ref, recs, priv := inferFrom(t, "qbittorrent-5.3.0", tc.ip, true)
 			if tc.ip.IsValid() {
-				// Le profil de référence émet ip puis ipv4 (torrents privés seulement).
+				// The reference profile emits ip then ipv4 (private torrents only).
 				want := *ref
 				want.Query = slices.DeleteFunc(slices.Clone(ref.Query), func(p emulation.Param) bool {
-					return p.Name == "trackerid" || p.Name == "ipv6" // jamais observés (IPv4, pas de trackerid)
+					return p.Name == "trackerid" || p.Name == "ipv6" // never observed (IPv4, no trackerid)
 				})
 				assertSameShape(t, res.Profile, &want)
 			} else {
-				// Sans IP, ip/ipv4/ipv6 ne sont jamais observés : le profil déduit ne les a pas.
+				// Without IP, ip/ipv4/ipv6 are never observed: the deduced profile does not have them.
 				want := *ref
 				want.Query = slices.DeleteFunc(slices.Clone(ref.Query), func(p emulation.Param) bool {
 					return p.Name == "trackerid" || p.Name == "ip" || p.Name == "ipv4" || p.Name == "ipv6"
@@ -122,8 +122,8 @@ func TestInferQBittorrent(t *testing.T) {
 	}
 }
 
-// checkReplay rejoue toutes les requêtes capturées avec le profil déduit
-// (invariant 5) : aucune différence, à l'aléa près.
+// checkReplay replays all the captured requests with the deduced profile
+// (invariant 5): no difference, up to randomness.
 func checkReplay(t *testing.T, res *Result, recs []Record, priv func([20]byte) bool) {
 	t.Helper()
 	for i, r := range recs {
@@ -136,12 +136,12 @@ func checkReplay(t *testing.T, res *Result, recs []Record, priv func([20]byte) b
 			t.Fatal(err)
 		}
 		if len(ms) > 0 {
-			t.Fatalf("requête %d : %v\n%s", i, ms, strings.Join(r.Lines, "\n"))
+			t.Fatalf("request %d: %v\n%s", i, ms, strings.Join(r.Lines, "\n"))
 		}
 	}
 	for _, f := range res.Findings {
 		if f.Field == "selfcheck" && f.Confidence != ConfHigh {
-			t.Errorf("auto-vérification : %+v", f)
+			t.Errorf("self-check: %+v", f)
 		}
 	}
 }
@@ -198,7 +198,7 @@ func TestInferScopes(t *testing.T) {
 }
 
 func TestInferScopeWithoutIsolatedResume(t *testing.T) {
-	// Sans reprise isolée, « session » ne peut pas être exclue : torrent, confiance moyenne.
+	// Without an isolated resume, "session" cannot be ruled out: torrent, medium confidence.
 	ts := fixtureTorrents(t)[:6]
 	ihs := allIH(t, ts)
 	s := newSynth(t, loadProfile(t, "qbittorrent-5.3.0"), netip.Addr{}, nil)
@@ -223,8 +223,8 @@ func TestInferScopeWithoutIsolatedResume(t *testing.T) {
 	if res.PeerID.Scope != emulation.ScopeTorrent || res.PeerID.ScopeConfidence != ConfMedium {
 		t.Errorf("peer_id = %s/%s, want torrent/medium", res.PeerID.Scope, res.PeerID.ScopeConfidence)
 	}
-	if !strings.Contains(res.Markdown(), "reprise isolée") {
-		t.Errorf("le rapport doit expliquer l'incertitude :\n%s", res.Markdown())
+	if !strings.Contains(res.Markdown(), "isolated resume") {
+		t.Errorf("the report must explain the uncertainty:\n%s", res.Markdown())
 	}
 }
 
@@ -241,7 +241,7 @@ func TestInferUDP(t *testing.T) {
 		t.Errorf("udp = %d http = %d (records %d)", res.UDPAnnounces, res.HTTPRequests, len(s.recs))
 	}
 	if res.Profile != nil {
-		t.Error("pas de profil sans requête HTTP")
+		t.Error("no profile without an HTTP request")
 	}
 	if string(res.PeerID.Prefix) != "-TR4140-" || res.PeerID.Checksum != emulation.ChecksumMod36 || res.PeerID.Scope != emulation.ScopeTorrent {
 		t.Errorf("peer_id = %+v", res.PeerID)
@@ -253,7 +253,7 @@ func TestInferUDP(t *testing.T) {
 		t.Errorf("key = %+v (has %v)", res.Key, res.HasKey)
 	}
 	if !strings.Contains(res.Markdown(), "UDP") {
-		t.Errorf("le rapport doit signaler la key UDP :\n%s", res.Markdown())
+		t.Errorf("the report must flag the UDP key:\n%s", res.Markdown())
 	}
 }
 
@@ -264,7 +264,7 @@ func TestInferEmpty(t *testing.T) {
 }
 
 func TestInferHardBytesCoverageReported(t *testing.T) {
-	// Peu de torrents : des octets difficiles manquent, le rapport le dit (confiance moyenne).
+	// Few torrents: some hard bytes are missing, the report says so (medium confidence).
 	ts := fixtureTorrents(t)[:2]
 	s := newSynth(t, loadProfile(t, "qbittorrent-5.3.0"), netip.Addr{}, nil)
 	s.httpScenario(allIH(t, ts))
@@ -279,7 +279,7 @@ func TestInferHardBytesCoverageReported(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Errorf("couverture non signalée : %+v", res.Findings)
+		t.Errorf("coverage not reported: %+v", res.Findings)
 	}
 }
 
@@ -289,11 +289,11 @@ func TestPercentDecodeBytes(t *testing.T) {
 		t.Errorf("got %q ok=%v", got, ok)
 	}
 	if _, ok := PercentDecode("%zz"); ok {
-		t.Error("%zz doit être signalé mal formé")
+		t.Error("%zz must be flagged as malformed")
 	}
 }
 
-// Host en deuxième position chez le client : le profil déduit en fixe le rang.
+// Host in second position for the client: the deduced profile fixes its rank.
 func TestInferHostPosition(t *testing.T) {
 	ts := fixtureTorrents(t)
 	prof := loadProfile(t, "qbittorrent-5.3.0")

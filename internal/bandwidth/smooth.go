@@ -8,57 +8,57 @@ import (
 	"time"
 )
 
-// Paramètres par défaut de SmoothModel.
+// Default parameters of SmoothModel.
 const (
-	// DefaultSmoothTheta est la force de rappel (1/s) : constante de temps 600 s.
+	// DefaultSmoothTheta is the mean-reversion strength (1/s): time constant 600 s.
 	DefaultSmoothTheta = 1.0 / 600
-	// DefaultSmoothSigma est l'écart-type du bruit, en fraction de l'amplitude
-	// (max − min) par √minute.
+	// DefaultSmoothSigma is the noise standard deviation, as a fraction of the amplitude
+	// (max − min) per √minute.
 	DefaultSmoothSigma = 0.15
-	// DefaultRegimeShort et DefaultRegimeLong bornent la durée d'un régime.
+	// DefaultRegimeShort and DefaultRegimeLong bound the duration of a regime.
 	DefaultRegimeShort = 30 * time.Minute
 	DefaultRegimeLong  = 90 * time.Minute
 
-	// noiseClip borne le tirage gaussien (en écarts-types) : un pas ne dépasse
-	// jamais ~2,2 σ√dt, ce qui garantit l'absence de saut brutal.
+	// noiseClip bounds the Gaussian draw (in standard deviations): a step never exceeds
+	// ~2.2 σ√dt, which guarantees the absence of abrupt jumps.
 	noiseClip = 2.2
 )
 
-// SmoothParams règle SmoothModel ; une valeur nulle prend le défaut.
+// SmoothParams configures SmoothModel; a zero value takes the default.
 type SmoothParams struct {
-	Theta                float64       // rappel vers la moyenne, 1/s
-	Sigma                float64       // fraction de l'amplitude par √min
-	RegimeMin, RegimeMax time.Duration // durée d'un régime
+	Theta                float64       // mean reversion, 1/s
+	Sigma                float64       // fraction of the amplitude per √min
+	RegimeMin, RegimeMax time.Duration // regime duration
 }
 
-// SmoothModel est un processus d'Ornstein-Uhlenbeck sur la vitesse globale,
-// borné à [min, max]. La moyenne vaut d'abord le milieu de l'intervalle, puis
-// change de régime toutes les 30 à 90 min (nouvelle moyenne tirée dans
-// [min, max]). Le pas de discrétisation est le temps réellement écoulé entre
-// deux appels (schéma exact de l'OU) : le résultat ne suppose aucun tick fixe.
-// Sûr en concurrence ; ne rappelle jamais le Dispatcher.
+// SmoothModel is an Ornstein-Uhlenbeck process on the global speed,
+// bounded to [min, max]. The mean is initially the middle of the interval, then
+// changes regime every 30 to 90 min (new mean drawn in
+// [min, max]). The discretization step is the time actually elapsed between
+// two calls (exact OU scheme): the result assumes no fixed tick.
+// Safe for concurrent use; never calls back into the Dispatcher.
 type SmoothModel struct {
 	lo, hi float64
 	p      SmoothParams
 
 	mu       sync.Mutex
 	rng      *rand.Rand
-	x, mu0   float64 // vitesse courante, moyenne du régime
+	x, mu0   float64 // current speed, regime mean
 	last     time.Time
 	regimeAt time.Time
 	primed   bool
 }
 
-// NewSmoothModel crée un modèle lissé. rng est la source aléatoire injectée
-// (obligatoire).
+// NewSmoothModel creates a smoothed model. rng is the injected random source
+// (required).
 func NewSmoothModel(lo, hi int64, p SmoothParams, rng *rand.Rand) (*SmoothModel, error) {
 	switch {
 	case rng == nil:
-		return nil, errors.New("bandwidth: source aléatoire manquante")
+		return nil, errors.New("bandwidth: missing random source")
 	case lo < 0:
-		return nil, errors.New("bandwidth: vitesse minimale négative")
+		return nil, errors.New("bandwidth: negative minimum speed")
 	case hi < lo:
-		return nil, errors.New("bandwidth: vitesse maximale inférieure à la minimale")
+		return nil, errors.New("bandwidth: maximum speed below minimum")
 	}
 	if p.Theta <= 0 {
 		p.Theta = DefaultSmoothTheta
@@ -84,7 +84,7 @@ func (m *SmoothModel) newRegime(now time.Time) {
 	m.regimeAt = now.Add(d)
 }
 
-// Next renvoie la vitesse globale à l'instant now (octets/s).
+// Next returns the global speed at instant now (bytes/s).
 func (m *SmoothModel) Next(now time.Time) int64 {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -112,9 +112,9 @@ func (m *SmoothModel) Next(now time.Time) int64 {
 	return int64(math.Round(m.x))
 }
 
-// ouStep avance un processus d'Ornstein-Uhlenbeck de dt secondes (schéma
-// exact : moyenne x·e^(−θdt) + μ(1−e^(−θdt)), variance σ²(1−e^(−2θdt))/(2θ)),
-// avec un tirage gaussien borné à ±noiseClip.
+// ouStep advances an Ornstein-Uhlenbeck process by dt seconds (exact
+// scheme: mean x·e^(−θdt) + μ(1−e^(−θdt)), variance σ²(1−e^(−2θdt))/(2θ)),
+// with a Gaussian draw bounded to ±noiseClip.
 func ouStep(x, mu, theta, sigma, dt float64, rng *rand.Rand) float64 {
 	a := math.Exp(-theta * dt)
 	sd := sigma * math.Sqrt((1-a*a)/(2*theta))

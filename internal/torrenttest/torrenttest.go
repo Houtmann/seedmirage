@@ -1,20 +1,20 @@
-// Package torrenttest fabrique des fichiers .torrent valides pour les tests.
+// Package torrenttest builds valid .torrent files for tests.
 package torrenttest
 
 import (
-	"crypto/sha1" //nolint:gosec // info_hash BitTorrent
+	"crypto/sha1" //nolint:gosec // BitTorrent info_hash
 	"strconv"
 
 	"seedmirage/internal/bencode"
 )
 
-// Options décrit le .torrent à fabriquer. Les valeurs nulles prennent des défauts.
+// Options describes the .torrent to build. Zero values take defaults.
 type Options struct {
-	Name         string     // défaut "test.bin"
-	Length       int64      // défaut 1 MiB
-	PieceLength  int64      // défaut 256 KiB
-	Announce     string     // vide : clé omise
-	AnnounceList [][]string // vide : clé omise
+	Name         string     // default "test.bin"
+	Length       int64      // default 1 MiB
+	PieceLength  int64      // default 256 KiB
+	Announce     string     // empty: key omitted
+	AnnounceList [][]string // empty: key omitted
 	Private      bool
 }
 
@@ -35,7 +35,7 @@ func (o Options) info() bencode.Dict {
 	n := (o.Length + o.PieceLength - 1) / o.PieceLength
 	pieces := make([]byte, 0, n*20)
 	for i := int64(0); i < n; i++ {
-		sum := sha1.Sum([]byte(o.Name + "#" + strconv.FormatInt(i, 10))) //nolint:gosec // pieces factices
+		sum := sha1.Sum([]byte(o.Name + "#" + strconv.FormatInt(i, 10))) //nolint:gosec // fake pieces
 		pieces = append(pieces, sum[:]...)
 	}
 	info := map[string]bencode.Value{
@@ -50,7 +50,7 @@ func (o Options) info() bencode.Dict {
 	return bencode.NewDict(info)
 }
 
-// Build renvoie un .torrent bencodé valide (mono-fichier).
+// Build returns a valid bencoded .torrent (single-file).
 func Build(o Options) []byte {
 	o = o.withDefaults()
 	root := map[string]bencode.Value{"info": o.info()}
@@ -71,8 +71,8 @@ func Build(o Options) []byte {
 	return bencode.Encode(bencode.NewDict(root))
 }
 
-// InfoHash renvoie le SHA-1 du dictionnaire info bencodé de Build(o).
+// InfoHash returns the SHA-1 of the bencoded info dictionary of Build(o).
 func InfoHash(o Options) [20]byte {
 	o = o.withDefaults()
-	return sha1.Sum(bencode.Encode(o.info())) //nolint:gosec // info_hash BitTorrent
+	return sha1.Sum(bencode.Encode(o.info())) //nolint:gosec // BitTorrent info_hash
 }

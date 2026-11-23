@@ -1,4 +1,4 @@
-// Tableau de bord : lignes cliquables, compte à rebours des annonces, toasts auto-effacés (aucun script inline : CSP stricte).
+// Dashboard: clickable rows, announce countdown, auto-dismissed toasts (no inline script: strict CSP).
 (function () {
   "use strict";
   document.addEventListener("click", function (ev) {
@@ -10,7 +10,7 @@
       window.location.href = row.getAttribute("data-href");
     }
   });
-  // Textes rendus par le serveur dans la langue de la page : <body data-t-in="in %s" data-t-imminent="imminent">.
+  // Texts rendered by the server in the page language : <body data-t-in="in %s" data-t-imminent="imminent">.
   function text(name, fallback) {
     var v = document.body ? document.body.getAttribute(name) : null;
     return v || fallback;

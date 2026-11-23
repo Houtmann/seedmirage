@@ -23,7 +23,7 @@ var (
 	fixtureErr  error
 )
 
-// fixtureTorrents : 40 torrents HTTP (le dernier privé), générés une fois pour tout le paquet.
+// fixtureTorrents: 40 HTTP torrents (the last one private), generated once for the whole package.
 func fixtureTorrents(t testing.TB) []GeneratedTorrent {
 	t.Helper()
 	fixtureOnce.Do(func() {
@@ -48,16 +48,16 @@ func ihOf(t testing.TB, g GeneratedTorrent) [20]byte {
 	t.Helper()
 	b, err := hex.DecodeString(g.Info.InfoHash)
 	if err != nil || len(b) != 20 {
-		t.Fatalf("info_hash invalide %q", g.Info.InfoHash)
+		t.Fatalf("invalid info_hash %q", g.Info.InfoHash)
 	}
 	var ih [20]byte
 	copy(ih[:], b)
 	return ih
 }
 
-// synth produit des enregistrements comme le ferait un client réel : la requête
-// sort du profil (emulation.BuildAnnounce), est écrite comme un client HTTP et
-// horodatée par une horloge factice.
+// synth produces records the way a real client would: the request
+// comes out of the profile (emulation.BuildAnnounce), is written like an HTTP client and
+// is timestamped by a fake clock.
 type synth struct {
 	t       testing.TB
 	prof    *emulation.Profile
@@ -76,7 +76,7 @@ func newSynth(t testing.TB, prof *emulation.Profile, ip netip.Addr, private func
 	return s
 }
 
-// restart simule un nouveau processus : nouvel émulateur, donc nouvel état.
+// restart simulates a new process: new emulator, hence new state.
 func (s *synth) restart() {
 	s.seed++
 	em, err := emulation.New(s.prof, s.clk, rand.New(rand.NewPCG(100+s.seed, 7)), emulation.Options{}) //nolint:gosec // test
@@ -114,7 +114,7 @@ func (s *synth) http(ih [20]byte, ev emulation.Event, uploaded int64) {
 	})
 }
 
-// udp enregistre une annonce BEP 15 (98 octets) pour le profil.
+// udp records a BEP 15 announce (98 bytes) for the profile.
 func (s *synth) udp(ih [20]byte, ev emulation.Event) {
 	s.t.Helper()
 	ann, err := s.em.BuildAnnounce(emulation.AnnounceParams{InfoHash: ih, Port: 51413, Left: 1 << 30, Event: ev})
@@ -143,9 +143,9 @@ func (s *synth) udp(ih [20]byte, ev emulation.Event) {
 	s.recs = append(s.recs, Record{Time: s.clk.Now(), Transport: TransportUDP, Packet: hex.EncodeToString(pkt)})
 }
 
-// scenario rejoue la procédure de capture : démarrage groupé, annonce régulière,
-// pause puis reprise d'un seul torrent, arrêt groupé, redémarrage du client,
-// annonce régulière, retrait.
+// scenario replays the capture procedure: grouped start, regular announce,
+// pause then resume of a single torrent, grouped stop, client restart,
+// regular announce, removal.
 func (s *synth) scenario(ihs [][20]byte, announce func(ih [20]byte, ev emulation.Event, up int64)) {
 	step := func(d time.Duration, ev emulation.Event, up int64, subset [][20]byte) {
 		for _, ih := range subset {
@@ -156,12 +156,12 @@ func (s *synth) scenario(ihs [][20]byte, announce func(ih [20]byte, ev emulation
 	}
 	step(30*time.Second, emulation.EventStarted, 0, ihs)
 	step(time.Minute, emulation.EventNone, 1000, ihs)
-	// pause / reprise isolée du premier torrent
+	// isolated pause / resume of the first torrent
 	step(0, emulation.EventStopped, 2000, ihs[:1])
 	s.clk.Advance(10 * time.Second)
 	step(time.Minute, emulation.EventStarted, 2000, ihs[:1])
 	step(time.Minute, emulation.EventNone, 3000, ihs)
-	// arrêt de tout le client
+	// stop of the whole client
 	step(10*time.Second, emulation.EventStopped, 4000, ihs)
 	s.restart()
 	step(time.Minute, emulation.EventStarted, 0, ihs)

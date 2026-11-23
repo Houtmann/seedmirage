@@ -12,7 +12,7 @@ import (
 	"seedmirage/internal/clock"
 )
 
-// fakeGitHub sert des réponses scriptées par chemin ; toute autre route : 404.
+// fakeGitHub serves scripted responses by path; any other route: 404.
 func fakeGitHub(t *testing.T, routes map[string]string, hits *atomic.Int32) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -21,7 +21,7 @@ func fakeGitHub(t *testing.T, routes map[string]string, hits *atomic.Int32) *htt
 			t.Errorf("User-Agent = %q", got)
 		}
 		if r.Header.Get("Authorization") != "" {
-			t.Error("jeton envoyé")
+			t.Error("token sent")
 		}
 		body, ok := routes[r.URL.Path]
 		if !ok {
@@ -58,7 +58,7 @@ func TestCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string][2]string{ // famille → latest, embarquée
+	want := map[string][2]string{ // family → latest, embedded
 		"biglybt":     {"4.1.0.0", ""},
 		"deluge":      {"2.10.0", "2.2.0"},
 		"qbittorrent": {"5.4.0", "5.3.0"},
@@ -97,12 +97,12 @@ func TestCheckCache(t *testing.T) {
 	clk.Advance(59 * time.Minute)
 	check()
 	if hits.Load() != first {
-		t.Errorf("cache ignoré : %d requêtes", hits.Load())
+		t.Errorf("cache ignored: %d requests", hits.Load())
 	}
 	clk.Advance(2 * time.Minute)
 	check()
 	if hits.Load() != 2*first {
-		t.Errorf("cache non expiré : %d requêtes", hits.Load())
+		t.Errorf("cache not expired: %d requests", hits.Load())
 	}
 }
 
@@ -118,7 +118,7 @@ func TestCheckPartialFailure(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 	if len(got) != 3 {
-		t.Errorf("les autres familles doivent rester : %+v", got)
+		t.Errorf("the other families must remain: %+v", got)
 	}
 }
 
@@ -129,7 +129,7 @@ func TestCheckContextCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := c.Check(ctx, nil); err == nil {
-		t.Error("erreur attendue")
+		t.Error("error expected")
 	}
 	if hits.Load() != 0 {
 		t.Errorf("hits = %d", hits.Load())

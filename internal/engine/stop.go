@@ -10,11 +10,11 @@ import (
 	"seedmirage/internal/clock"
 )
 
-// maxParallelStops borne le nombre de « stopped » envoyés simultanément.
+// maxParallelStops bounds the number of "stopped" events sent simultaneously.
 const maxParallelStops = 8
 
-// ErrStopTimeout : le délai global d'arrêt (10 s, horloge injectée) est écoulé.
-var ErrStopTimeout = errors.New("engine: délai d'arrêt dépassé")
+// ErrStopTimeout is the global shutdown deadline (10 s, injected clock) has elapsed.
+var ErrStopTimeout = errors.New("engine: stop timeout exceeded")
 
 type stopper interface {
 	Stop(ctx context.Context) error
@@ -22,9 +22,9 @@ type stopper interface {
 
 var _ stopper = (*announce.Announcer)(nil)
 
-// stopAll arrête les éléments en parallèle, au plus limit à la fois, et rend
-// la main quand tous ont fini ou que ctx est terminé (Stop avec un contexte
-// terminé ferme l'announcer sans attendre). errs est aligné sur items.
+// stopAll stops the items in parallel, at most limit at a time, and returns
+// when all are done or ctx is finished (Stop with a finished context
+// closes the announcer without waiting). errs is aligned with items.
 func stopAll(ctx context.Context, items []stopper, limit int) []error {
 	errs := make([]error, len(items))
 	sem := make(chan struct{}, max(limit, 1))
@@ -47,9 +47,9 @@ func stopAll(ctx context.Context, items []stopper, limit int) []error {
 	return errs
 }
 
-// timeoutContext dérive de parent un contexte annulé (cause ErrStopTimeout)
-// après d sur l'horloge injectée. release libère la goroutine auxiliaire et
-// l'attend ; à appeler toujours.
+// timeoutContext derives from parent a context canceled (cause ErrStopTimeout)
+// after d on the injected clock. release frees the auxiliary goroutine and
+// waits for it; always call it.
 func timeoutContext(parent context.Context, clk clock.Clock, d time.Duration) (context.Context, func()) {
 	ctx, cancel := context.WithCancelCause(parent)
 	tm := clk.NewTimer(d)

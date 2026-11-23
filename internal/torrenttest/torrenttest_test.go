@@ -10,14 +10,14 @@ import (
 	"testing"
 )
 
-// decode est un décodeur bencode strict minimal, indépendant de l'encodeur.
+// decode is a minimal strict bencode decoder, independent of the encoder.
 func decode(data []byte) (any, error) {
 	v, rest, err := decodeValue(data)
 	if err != nil {
 		return nil, err
 	}
 	if len(rest) != 0 {
-		return nil, errors.New("octets en trop")
+		return nil, errors.New("extra bytes")
 	}
 	return v, nil
 }
@@ -30,7 +30,7 @@ func decodeValue(b []byte) (any, []byte, error) {
 	case c == 'i':
 		end := bytes.IndexByte(b, 'e')
 		if end < 0 {
-			return nil, nil, errors.New("entier non terminé")
+			return nil, nil, errors.New("unterminated integer")
 		}
 		n, err := strconv.ParseInt(string(b[1:end]), 10, 64)
 		return n, b[end+1:], err
@@ -46,7 +46,7 @@ func decodeValue(b []byte) (any, []byte, error) {
 			b = rest
 		}
 		if len(b) == 0 {
-			return nil, nil, errors.New("liste non terminée")
+			return nil, nil, errors.New("unterminated list")
 		}
 		return out, b[1:], nil
 	case c == 'd':
@@ -60,10 +60,10 @@ func decodeValue(b []byte) (any, []byte, error) {
 			}
 			ks, ok := k.(string)
 			if !ok {
-				return nil, nil, errors.New("clé non chaîne")
+				return nil, nil, errors.New("non-string key")
 			}
 			if ks <= prev {
-				return nil, nil, fmt.Errorf("clés non triées : %q après %q", ks, prev)
+				return nil, nil, fmt.Errorf("unsorted keys: %q after %q", ks, prev)
 			}
 			prev = ks
 			v, rest, err := decodeValue(rest)
@@ -74,21 +74,21 @@ func decodeValue(b []byte) (any, []byte, error) {
 			b = rest
 		}
 		if len(b) == 0 {
-			return nil, nil, errors.New("dict non terminé")
+			return nil, nil, errors.New("unterminated dict")
 		}
 		return out, b[1:], nil
 	case c >= '0' && c <= '9':
 		colon := bytes.IndexByte(b, ':')
 		if colon < 0 {
-			return nil, nil, errors.New("chaîne sans ':'")
+			return nil, nil, errors.New("string without ':'")
 		}
 		n, err := strconv.Atoi(string(b[:colon]))
 		if err != nil || colon+1+n > len(b) {
-			return nil, nil, errors.New("longueur invalide")
+			return nil, nil, errors.New("invalid length")
 		}
 		return string(b[colon+1 : colon+1+n]), b[colon+1+n:], nil
 	}
-	return nil, nil, fmt.Errorf("octet inattendu %q", b[0])
+	return nil, nil, fmt.Errorf("unexpected byte %q", b[0])
 }
 
 func TestBuildDefaultsRoundTrip(t *testing.T) {
@@ -102,7 +102,7 @@ func TestBuildDefaultsRoundTrip(t *testing.T) {
 		t.Fatalf("announce = %v", root["announce"])
 	}
 	if _, ok := root["announce-list"]; ok {
-		t.Fatal("announce-list ne devrait pas être présent")
+		t.Fatal("announce-list should not be present")
 	}
 	info := root["info"].(map[string]any)
 	if info["name"] != "test.bin" || info["length"] != int64(1<<20) || info["piece length"] != int64(256<<10) {
@@ -142,11 +142,11 @@ func TestBuildAnnounceListAndPrivate(t *testing.T) {
 func TestInfoHashMatchesEmbeddedInfoDict(t *testing.T) {
 	o := Options{Name: "h", Length: 500, Announce: "http://t/a"}
 	data := Build(o)
-	// Le dict info est le dernier élément de la racine ("info" > "announce") : il se termine à len-1.
+	// The info dict is the last element of the root ("info" > "announce"): it ends at len-1.
 	needle := []byte("4:info")
 	i := bytes.Index(data, needle)
 	if i < 0 {
-		t.Fatal("clé info absente")
+		t.Fatal("info key missing")
 	}
 	infoBytes := data[i+len(needle) : len(data)-1]
 	if got, want := InfoHash(o), sha1.Sum(infoBytes); got != want { //nolint:gosec // test
@@ -157,6 +157,6 @@ func TestInfoHashMatchesEmbeddedInfoDict(t *testing.T) {
 func TestBuildDeterministic(t *testing.T) {
 	o := Options{Name: "d", Announce: "http://t/a"}
 	if !bytes.Equal(Build(o), Build(o)) {
-		t.Fatal("Build doit être déterministe")
+		t.Fatal("Build must be deterministic")
 	}
 }

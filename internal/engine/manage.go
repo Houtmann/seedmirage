@@ -10,28 +10,28 @@ import (
 	"seedmirage/internal/torrent"
 )
 
-// ReasonManual : archivage demandé par l'utilisateur (UI).
+// ReasonManual marks an archiving requested by the user (UI).
 const ReasonManual = "manual"
 
-// Erreurs de la gestion manuelle des torrents (réexportées de la
-// bibliothèque : la couche web ne parle qu'à l'engine).
+// Errors of manual torrent management (re-exported from the
+// library: the web layer only talks to the engine).
 var (
-	// ErrDuplicate : torrent déjà présent (actif, en attente ou archivé).
+	// ErrDuplicate: torrent already present (active, pending or archived).
 	ErrDuplicate = library.ErrExists
-	// ErrUnknownTorrent : aucun torrent de cet info_hash dans l'état demandé.
+	// ErrUnknownTorrent: no torrent with this info_hash in the requested state.
 	ErrUnknownTorrent = library.ErrNotFound
-	// ErrInvalidTorrent : le contenu n'est pas un .torrent valide.
+	// ErrInvalidTorrent: the content is not a valid .torrent.
 	ErrInvalidTorrent = library.ErrInvalid
-	// ErrTorrentTooLarge : fichier de plus de 10 Mo.
+	// ErrTorrentTooLarge: file larger than 10 MB.
 	ErrTorrentTooLarge = library.ErrTooLarge
 )
 
-// AddResult décrit un torrent ajouté.
+// AddResult describes an added torrent.
 type AddResult struct {
 	InfoHash string
 	Name     string
 	Size     int64
-	// Started : le torrent a pris une place libre et vient de démarrer.
+	// Started: the torrent took a free slot and has just started.
 	Started bool
 }
 
@@ -45,9 +45,9 @@ func parseHex(hash string) (torrent.InfoHash, error) {
 	return h, nil
 }
 
-// AddTorrent ajoute un .torrent à la bibliothèque (nom nettoyé par
-// library.SanitizeName, jamais d'écrasement, doublon refusé) puis démarre le
-// torrent si une place est libre.
+// AddTorrent adds a .torrent to the library (name cleaned by
+// library.SanitizeName, never overwriting, duplicate refused) then starts the
+// torrent if a slot is free.
 func (e *Engine) AddTorrent(_ context.Context, name string, data []byte) (AddResult, error) {
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
@@ -62,8 +62,8 @@ func (e *Engine) AddTorrent(_ context.Context, name string, data []byte) (AddRes
 	return AddResult{InfoHash: t.InfoHash.Hex(), Name: t.Name, Size: t.Size, Started: started}, nil
 }
 
-// ArchiveTorrent archive un torrent actif ou en attente (raison « manual »).
-// Un torrent actif reçoit d'abord son « stopped » (invariant 4, 10 s au plus).
+// ArchiveTorrent archives an active or pending torrent (reason "manual").
+// An active torrent first receives its "stopped" (10 s at most).
 func (e *Engine) ArchiveTorrent(ctx context.Context, hash string) error {
 	h, err := parseHex(hash)
 	if err != nil {
@@ -82,12 +82,12 @@ func (e *Engine) ArchiveTorrent(ctx context.Context, hash string) error {
 		rerr := e.retire(opContext(ctx), []drop{{s: s, reason: ReasonManual}})
 		if _, still := e.lib.Get(h); still {
 			if rerr == nil {
-				rerr = errors.New("archivage impossible")
+				rerr = errors.New("archiving impossible")
 			}
 			return rerr
 		}
-		if rerr != nil { // archivé, mais « stopped » en échec
-			e.log.Warn("archivage manuel : arrêt incomplet", "torrent", hash, "err", rerr)
+		if rerr != nil { // archived, but "stopped" failed
+			e.log.Warn("manual archiving: incomplete stop", "torrent", hash, "err", rerr)
 		}
 	} else if err := e.archive(t, ReasonManual); err != nil {
 		return err
@@ -96,8 +96,8 @@ func (e *Engine) ArchiveTorrent(ctx context.Context, hash string) error {
 	return nil
 }
 
-// RestoreTorrent ramène un torrent archivé dans la bibliothèque ; il démarre
-// si une place est libre, sinon il rejoint les candidats.
+// RestoreTorrent brings an archived torrent back into the library; it starts
+// if a slot is free, otherwise it joins the candidates.
 func (e *Engine) RestoreTorrent(_ context.Context, hash string) error {
 	h, err := parseHex(hash)
 	if err != nil {
@@ -113,10 +113,10 @@ func (e *Engine) RestoreTorrent(_ context.Context, hash string) error {
 	return nil
 }
 
-// DeleteArchived supprime définitivement un torrent archivé : fichier de
-// archived/, entrée d'archive de state.json et historique en mémoire
-// (annonces, état des trackers). Les compteurs cumulés d'upload sont gardés
-// (le total global ne diminue pas).
+// DeleteArchived permanently deletes an archived torrent: file in
+// archived/, archive entry in state.json and in-memory history
+// (announces, tracker state). Cumulative upload counters are kept
+// (the global total does not decrease).
 func (e *Engine) DeleteArchived(_ context.Context, hash string) error {
 	h, err := parseHex(hash)
 	if err != nil {

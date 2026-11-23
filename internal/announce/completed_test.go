@@ -20,7 +20,7 @@ func eventsOf(calls []call) []emulation.Event {
 	return out
 }
 
-// completed est envoyé une seule fois, tout de suite (sans attendre l'intervalle).
+// completed is sent only once, right away (without waiting for the interval).
 func TestCompletedImmediateAndOnce(t *testing.T) {
 	h := newHarness(t, [][]string{{urlA}}, Options{})
 	h.stats.left.Store(size)
@@ -32,7 +32,7 @@ func TestCompletedImmediateAndOnce(t *testing.T) {
 	h.a.NotifyCompleted()
 	calls := h.cl.waitCalls(2)
 	if calls[1].params.Event != emulation.EventCompleted || calls[1].at != t0 {
-		t.Fatalf("2e annonce : %v à %v, veut completed à t0", calls[1].params.Event, calls[1].at)
+		t.Fatalf("2nd announce: %v at %v, want completed at t0", calls[1].params.Event, calls[1].at)
 	}
 	if p := calls[1].params; p.Left != 0 || p.Downloaded != size {
 		t.Errorf("completed : %+v", p)
@@ -47,7 +47,7 @@ func TestCompletedImmediateAndOnce(t *testing.T) {
 	want := []emulation.Event{emulation.EventStarted, emulation.EventCompleted, emulation.EventNone, emulation.EventNone}
 	for i, ev := range eventsOf(calls) {
 		if ev != want[i] {
-			t.Fatalf("événements = %v, veut %v", eventsOf(calls), want)
+			t.Fatalf("events = %v, want %v", eventsOf(calls), want)
 		}
 	}
 	if err := h.stop(); err != nil {
@@ -55,12 +55,12 @@ func TestCompletedImmediateAndOnce(t *testing.T) {
 	}
 }
 
-// Un échec du completed le fait retenter (avec le backoff), sans doublon après le succès.
+// A completed failure makes it retry (with the backoff), without duplicates after the success.
 func TestCompletedRetriedAfterFailure(t *testing.T) {
 	h := newHarness(t, [][]string{{urlA}}, Options{})
 	h.cl.fn = func(n int, _ call, _ context.Context) (*tracker.Response, error) {
 		if n == 2 {
-			return nil, errors.New("tracker en panne")
+			return nil, errors.New("tracker down")
 		}
 		return &tracker.Response{Interval: 1800 * time.Second}, nil
 	}
@@ -76,40 +76,40 @@ func TestCompletedRetriedAfterFailure(t *testing.T) {
 	h.clk.Advance(30 * time.Second) // backoff de base
 	calls := h.cl.waitCalls(3)
 	if calls[1].params.Event != emulation.EventCompleted || calls[2].params.Event != emulation.EventCompleted {
-		t.Fatalf("événements = %v, veut completed deux fois", eventsOf(calls))
+		t.Fatalf("events = %v, want completed twice", eventsOf(calls))
 	}
 	h.clk.BlockUntil(1)
 	h.clk.Advance(1800 * time.Second)
 	calls = h.cl.waitCalls(4)
 	if calls[3].params.Event != emulation.EventNone {
-		t.Errorf("après le succès : %v, veut une annonce régulière", calls[3].params.Event)
+		t.Errorf("after the success: %v, want a regular announce", calls[3].params.Event)
 	}
 }
 
-// NotifyCompleted avant le succès du started : completed attend ce succès, puis part tout de suite.
+// NotifyCompleted before the started succeeds: completed waits for that success, then goes right away.
 func TestCompletedWaitsForStarted(t *testing.T) {
 	h := newHarness(t, [][]string{{urlA}}, Options{})
 	h.cl.fn = func(n int, _ call, _ context.Context) (*tracker.Response, error) {
 		if n == 1 {
-			return nil, errors.New("tracker en panne")
+			return nil, errors.New("tracker down")
 		}
 		return &tracker.Response{Interval: 1800 * time.Second}, nil
 	}
 	h.start()
 	h.cl.waitCalls(1)
-	h.clk.BlockUntil(1) // backoff du started
+	h.clk.BlockUntil(1) // backoff of the started
 	h.a.NotifyCompleted()
 	h.clk.Advance(30 * time.Second)
 	calls := h.cl.waitCalls(3)
 	want := []emulation.Event{emulation.EventStarted, emulation.EventStarted, emulation.EventCompleted}
 	for i, ev := range eventsOf(calls) {
 		if ev != want[i] {
-			t.Fatalf("événements = %v, veut %v", eventsOf(calls), want)
+			t.Fatalf("events = %v, want %v", eventsOf(calls), want)
 		}
 	}
 }
 
-// Pas de NotifyCompleted : jamais de completed (torrent déjà complet au démarrage).
+// No NotifyCompleted: never a completed (torrent already complete at startup).
 func TestNoCompletedWithoutNotify(t *testing.T) {
 	h := newHarness(t, [][]string{{urlA}}, Options{})
 	h.start()
@@ -121,12 +121,12 @@ func TestNoCompletedWithoutNotify(t *testing.T) {
 	}
 	for _, c := range h.cl.snapshot() {
 		if c.params.Event == emulation.EventCompleted {
-			t.Fatal("completed envoyé sans demande")
+			t.Fatal("completed sent without request")
 		}
 	}
 }
 
-// downloaded ne décroît pas et left ne croît pas au sein d'une session (invariant 1).
+// downloaded does not decrease and left does not increase within a session (invariant 1).
 func TestDownloadedLeftMonotonic(t *testing.T) {
 	h := newHarness(t, [][]string{{urlA}}, Options{})
 	h.stats.left.Store(size)
@@ -145,7 +145,7 @@ func TestDownloadedLeftMonotonic(t *testing.T) {
 	for i, c := range h.cl.snapshot() {
 		p := c.params
 		if p.Downloaded < prevD || p.Left > prevL {
-			t.Errorf("appel %d : downloaded=%d left=%d (précédents %d, %d)", i, p.Downloaded, p.Left, prevD, prevL)
+			t.Errorf("call %d: downloaded=%d left=%d (previous %d, %d)", i, p.Downloaded, p.Left, prevD, prevL)
 		}
 		prevD, prevL = p.Downloaded, p.Left
 	}

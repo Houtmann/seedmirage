@@ -17,7 +17,7 @@ func TestLoadWithoutScheduleKeepsDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.Schedule.Enabled || len(c.Schedule.Pauses) != 0 || c.Schedule.Hourly != DefaultHourly() {
-		t.Fatalf("défauts perdus : %+v", c.Schedule)
+		t.Fatalf("defaults lost: %+v", c.Schedule)
 	}
 }
 
@@ -45,20 +45,20 @@ func TestScheduleRoundTripAndValidate(t *testing.T) {
 		mut(&bad.Schedule)
 		fe, ok := bad.Validate().(FieldErrors)
 		if !ok || fe[name] == "" {
-			t.Errorf("%s : erreur attendue, obtenu %v", name, bad.Validate())
+			t.Errorf("%s: error expected, got %v", name, bad.Validate())
 		}
 	}
 	for _, rng := range []string{"", "10:00", "10:00-10:00", "9:00-10:00", "10:00-10:60", "ab:cd-10:00"} {
 		bad := Defaults()
 		bad.Schedule.Pauses = []Pause{{Day: "tue", Range: rng}}
 		if bad.Validate() == nil {
-			t.Errorf("plage %q acceptée", rng)
+			t.Errorf("range %q accepted", rng)
 		}
 	}
 	bad := Defaults()
 	bad.Schedule.Pauses = []Pause{{Day: "funday", Range: "10:00-11:00"}}
 	if bad.Validate() == nil {
-		t.Error("jour inconnu accepté")
+		t.Error("unknown day accepted")
 	}
 }
 
@@ -71,39 +71,39 @@ func TestPausedAt(t *testing.T) {
 	sched := func(p ...Pause) Schedule {
 		return Schedule{Enabled: true, Timezone: "Europe/Paris", Hourly: DefaultHourly(), Pauses: p}
 	}
-	// 2026-06-01 est un lundi.
+	// 2026-06-01 is a Monday.
 	for _, c := range []struct {
 		name  string
 		s     Schedule
 		now   time.Time
-		until time.Time // zéro = pas de pause
+		until time.Time // zero = no pause
 	}{
-		{"hors plage", sched(Pause{"mon", "22:00-23:00"}), at(2026, 6, 1, 21, 59), time.Time{}},
-		{"début inclus", sched(Pause{"mon", "22:00-23:00"}), at(2026, 6, 1, 22, 0), at(2026, 6, 1, 23, 0)},
+		{"out of range", sched(Pause{"mon", "22:00-23:00"}), at(2026, 6, 1, 21, 59), time.Time{}},
+		{"start included", sched(Pause{"mon", "22:00-23:00"}), at(2026, 6, 1, 22, 0), at(2026, 6, 1, 23, 0)},
 		{"fin exclue", sched(Pause{"mon", "22:00-23:00"}), at(2026, 6, 1, 23, 0), time.Time{}},
-		{"autre jour", sched(Pause{"mon", "22:00-23:00"}), at(2026, 6, 2, 22, 30), time.Time{}},
-		{"jour en français", sched(Pause{"lun", "22:00-23:00"}), at(2026, 6, 1, 22, 30), at(2026, 6, 1, 23, 0)},
-		{"minuit, côté lundi", sched(Pause{"mon", "23:00-02:00"}), at(2026, 6, 1, 23, 30), at(2026, 6, 2, 2, 0)},
-		{"minuit, côté mardi", sched(Pause{"mon", "23:00-02:00"}), at(2026, 6, 2, 1, 30), at(2026, 6, 2, 2, 0)},
-		{"minuit, après la fin", sched(Pause{"mon", "23:00-02:00"}), at(2026, 6, 2, 2, 0), time.Time{}},
-		{"dimanche vers lundi", sched(Pause{"sun", "23:00-01:00"}), at(2026, 6, 1, 0, 30), at(2026, 6, 1, 1, 0)},
-		{"plages jointives fusionnées", sched(Pause{"mon", "20:00-21:00"}, Pause{"mon", "21:00-22:30"}), at(2026, 6, 1, 20, 30), at(2026, 6, 1, 22, 30)},
-		{"plages qui se chevauchent", sched(Pause{"mon", "20:00-22:00"}, Pause{"mon", "21:00-21:30"}), at(2026, 6, 1, 21, 10), at(2026, 6, 1, 22, 0)},
-		{"désactivé", Schedule{Timezone: "Europe/Paris", Pauses: []Pause{{"mon", "00:00-23:59"}}}, at(2026, 6, 1, 12, 0), time.Time{}},
-		// Heure sautée (29 mars 2026, 02:00 -> 03:00) : 02:30 n'existe pas ; la plage 02:00-04:00 dure 1 h réelle.
-		{"heure sautée, fin", sched(Pause{"sun", "02:00-04:00"}), time.Date(2026, 3, 29, 1, 0, 0, 0, time.UTC), at(2026, 3, 29, 4, 0)},
-		{"heure sautée, avant", sched(Pause{"sun", "02:00-04:00"}), time.Date(2026, 3, 29, 0, 59, 0, 0, time.UTC), time.Time{}},
-		// Heure doublée (25 octobre 2026, 03:00 CEST -> 02:00 CET) : la plage 02:00-03:00 couvre les deux 02:xx.
-		{"heure doublée, première 02:30", sched(Pause{"sun", "02:00-03:00"}), time.Date(2026, 10, 25, 0, 30, 0, 0, time.UTC), time.Date(2026, 10, 25, 2, 0, 0, 0, time.UTC)},
-		{"heure doublée, seconde 02:30", sched(Pause{"sun", "02:00-03:00"}), time.Date(2026, 10, 25, 1, 30, 0, 0, time.UTC), time.Date(2026, 10, 25, 2, 0, 0, 0, time.UTC)},
+		{"other day", sched(Pause{"mon", "22:00-23:00"}), at(2026, 6, 2, 22, 30), time.Time{}},
+		{"day in French", sched(Pause{"lun", "22:00-23:00"}), at(2026, 6, 1, 22, 30), at(2026, 6, 1, 23, 0)},
+		{"midnight, Monday side", sched(Pause{"mon", "23:00-02:00"}), at(2026, 6, 1, 23, 30), at(2026, 6, 2, 2, 0)},
+		{"midnight, Tuesday side", sched(Pause{"mon", "23:00-02:00"}), at(2026, 6, 2, 1, 30), at(2026, 6, 2, 2, 0)},
+		{"midnight, after the end", sched(Pause{"mon", "23:00-02:00"}), at(2026, 6, 2, 2, 0), time.Time{}},
+		{"Sunday into Monday", sched(Pause{"sun", "23:00-01:00"}), at(2026, 6, 1, 0, 30), at(2026, 6, 1, 1, 0)},
+		{"adjacent ranges merged", sched(Pause{"mon", "20:00-21:00"}, Pause{"mon", "21:00-22:30"}), at(2026, 6, 1, 20, 30), at(2026, 6, 1, 22, 30)},
+		{"overlapping ranges", sched(Pause{"mon", "20:00-22:00"}, Pause{"mon", "21:00-21:30"}), at(2026, 6, 1, 21, 10), at(2026, 6, 1, 22, 0)},
+		{"disabled", Schedule{Timezone: "Europe/Paris", Pauses: []Pause{{"mon", "00:00-23:59"}}}, at(2026, 6, 1, 12, 0), time.Time{}},
+		// Skipped hour (March 29, 2026, 02:00 -> 03:00): 02:30 does not exist; the 02:00-04:00 range lasts 1 real hour.
+		{"skipped hour, end", sched(Pause{"sun", "02:00-04:00"}), time.Date(2026, 3, 29, 1, 0, 0, 0, time.UTC), at(2026, 3, 29, 4, 0)},
+		{"skipped hour, before", sched(Pause{"sun", "02:00-04:00"}), time.Date(2026, 3, 29, 0, 59, 0, 0, time.UTC), time.Time{}},
+		// Doubled hour (October 25, 2026, 03:00 CEST -> 02:00 CET): the 02:00-03:00 range covers both 02:xx.
+		{"doubled hour, first 02:30", sched(Pause{"sun", "02:00-03:00"}), time.Date(2026, 10, 25, 0, 30, 0, 0, time.UTC), time.Date(2026, 10, 25, 2, 0, 0, 0, time.UTC)},
+		{"doubled hour, second 02:30", sched(Pause{"sun", "02:00-03:00"}), time.Date(2026, 10, 25, 1, 30, 0, 0, time.UTC), time.Date(2026, 10, 25, 2, 0, 0, 0, time.UTC)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			until, paused := c.s.PausedAt(c.now)
 			if paused != !c.until.IsZero() {
-				t.Fatalf("paused = %v (until %v), attendu until %v", paused, until, c.until)
+				t.Fatalf("paused = %v (until %v), expected until %v", paused, until, c.until)
 			}
 			if paused && !until.Equal(c.until) {
-				t.Fatalf("until = %v, attendu %v", until, c.until)
+				t.Fatalf("until = %v, expected %v", until, c.until)
 			}
 		})
 	}

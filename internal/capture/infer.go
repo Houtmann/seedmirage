@@ -13,10 +13,10 @@ import (
 	"seedmirage/internal/emulation"
 )
 
-// Confidence est le niveau de confiance d'une déduction.
+// Confidence is the confidence level of a deduction.
 type Confidence string
 
-// Niveaux de confiance.
+// Confidence levels.
 const (
 	ConfHigh   Confidence = "high"
 	ConfMedium Confidence = "medium"
@@ -40,45 +40,45 @@ func minConf(a, b Confidence) Confidence {
 	return a
 }
 
-// Finding est une déduction ou une incertitude, avec sa confiance. Les
-// constats de confiance « high » sont des confirmations ; « medium » et « low »
-// sont les incertitudes du rapport.
+// Finding is a deduction or an uncertainty, with its confidence. Findings
+// with "high" confidence are confirmations; "medium" and "low"
+// are the uncertainties of the report.
 type Finding struct {
 	Field      string
 	Confidence Confidence
 	Message    string
 }
 
-// Options règle l'inférence.
+// Options configures the inference.
 type Options struct {
-	// Released : date AAAA-MM-JJ inscrite dans le profil (défaut : date du dernier enregistrement).
+	// Released: YYYY-MM-DD date written into the profile (default: date of the last record).
 	Released string
-	// Private dit si le torrent d'un info_hash porte le drapeau « private »
-	// (manifeste de la capture). nil : la règle d'omission public-torrent n'est pas déduite.
+	// Private says whether the torrent of an info_hash carries the "private" flag
+	// (capture manifest). nil: the public-torrent omission rule is not deduced.
 	Private func([20]byte) bool
-	// WaveGap sépare deux vagues de démarrages (défaut 30 s).
+	// WaveGap separates two waves of starts (default 30 s).
 	WaveGap time.Duration
-	// References : URL https supplémentaires (source du client) ajoutées au profil.
+	// References: additional https URLs (client source) added to the profile.
 	References []string
 }
 
-// Result est le résultat d'une inférence.
+// Result is the result of an inference.
 type Result struct {
-	// Profile est nil quand la capture ne contient aucune requête HTTP.
+	// Profile is nil when the capture contains no HTTP request.
 	Profile  *emulation.Profile
 	PeerID   IdentityResult
 	Key      IdentityResult
 	HasKey   bool
 	Findings []Finding
-	udpPkts  []UDPAnnounce // annonces UDP observées (options BEP 41)
-	// Lint : constats d'emulation.Lint sur le profil déduit.
+	udpPkts  []UDPAnnounce // observed UDP announces (BEP 41 options)
+	// Lint: findings of emulation.Lint on the deduced profile.
 	Lint         []emulation.Finding
 	HTTPRequests int
 	UDPAnnounces int
 }
 
-// ErrNoAnnounce : la capture ne contient aucune annonce exploitable.
-var ErrNoAnnounce = errors.New("capture: aucune annonce exploitable")
+// ErrNoAnnounce is the capture contains no usable announce.
+var ErrNoAnnounce = errors.New("capture: no usable announce")
 
 type httpObs struct {
 	rec    Record
@@ -116,21 +116,21 @@ func parseHTTPObs(r Record) (httpObs, error) {
 	h := httpObs{rec: r, req: req, params: req.Params()}
 	rawIH, ok := req.Param("info_hash")
 	if !ok {
-		return h, errors.New("pas de paramètre info_hash")
+		return h, errors.New("no info_hash parameter")
 	}
 	ih, _ := PercentDecode(rawIH)
 	if len(ih) != 20 {
-		return h, fmt.Errorf("info_hash de %d octets", len(ih))
+		return h, fmt.Errorf("info_hash of %d bytes", len(ih))
 	}
 	rawPID, ok := req.Param("peer_id")
 	if !ok {
-		return h, errors.New("pas de paramètre peer_id")
+		return h, errors.New("no peer_id parameter")
 	}
 	pid, _ := PercentDecode(rawPID)
 	evName, _ := req.Param("event")
 	ev, ok := eventFromName(evName)
 	if !ok {
-		return h, fmt.Errorf("événement %q inconnu", evName)
+		return h, fmt.Errorf("unknown event %q", evName)
 	}
 	h.obs = observation{at: r.Time, event: ev, peerID: pid}
 	copy(h.obs.ih[:], ih)
@@ -141,7 +141,7 @@ func parseHTTPObs(r Record) (httpObs, error) {
 	return h, nil
 }
 
-// udpEvent convertit l'événement BEP 15 (0 aucun, 1 completed, 2 started, 3 stopped).
+// udpEvent converts the BEP 15 event (0 none, 1 completed, 2 started, 3 stopped).
 func udpEvent(e uint32) emulation.Event {
 	switch e {
 	case 1:
@@ -154,8 +154,8 @@ func udpEvent(e uint32) emulation.Event {
 	return emulation.EventNone
 }
 
-// Infer déduit un profil des enregistrements (dans l'ordre de réception). Le
-// résultat est utilisable même quand l'erreur n'est pas nulle (rapport partiel).
+// Infer deduces a profile from the records (in order of reception). The
+// result is usable even when the error is non-nil (partial report).
 func Infer(recs []Record, opts Options) (*Result, error) {
 	if opts.WaveGap <= 0 {
 		opts.WaveGap = 30 * time.Second
@@ -171,7 +171,7 @@ func Infer(recs []Record, opts Options) (*Result, error) {
 		case TransportHTTP:
 			h, err := parseHTTPObs(r)
 			if err != nil {
-				add(Finding{"http", ConfLow, "requête ignorée : " + err.Error()})
+				add(Finding{"http", ConfLow, "request ignored: " + err.Error()})
 				continue
 			}
 			https = append(https, h)
@@ -217,7 +217,7 @@ func Infer(recs []Record, opts Options) (*Result, error) {
 	res.Key, res.HasKey = inferKey(keyObs, opts.WaveGap, hexKnown, add)
 
 	if len(https) == 0 {
-		add(Finding{"query", ConfLow, "aucune requête HTTP : seuls peer_id et key sont déduits (profil non produit) ; ajoutez un torrent annoncé en HTTP"})
+		add(Finding{"query", ConfLow, "no HTTP request: only peer_id and key are deduced (no profile produced); add a torrent announced over HTTP"})
 		return res, nil
 	}
 	p, err := buildProfile(res, https, opts, add)
@@ -227,7 +227,7 @@ func Infer(recs []Record, opts Options) (*Result, error) {
 	res.Profile = p
 	res.Lint = emulation.Lint(p)
 
-	// Auto-vérification : le profil rejoue chaque requête capturée à l'aléa près.
+	// Self-check: the profile replays each captured request up to randomness.
 	bad := map[string]int{}
 	for _, h := range https {
 		ms, err := Diff(p, h.rec, DiffOptions{Private: opts.Private != nil && opts.Private(h.obs.ih)})
@@ -240,20 +240,20 @@ func Infer(recs []Record, opts Options) (*Result, error) {
 		}
 	}
 	if len(bad) == 0 {
-		add(Finding{"selfcheck", ConfHigh, fmt.Sprintf("le profil déduit rejoue les %d requêtes HTTP capturées (différences d'aléa neutralisées)", len(https))})
+		add(Finding{"selfcheck", ConfHigh, fmt.Sprintf("the deduced profile replays the %d captured HTTP requests (random differences neutralized)", len(https))})
 	} else {
 		fields := make([]string, 0, len(bad))
 		for f, n := range bad {
 			fields = append(fields, fmt.Sprintf("%s (%d)", f, n))
 		}
 		slices.Sort(fields)
-		add(Finding{"selfcheck", ConfLow, "le profil déduit ne rejoue pas toutes les requêtes capturées : " + strings.Join(fields, ", ")})
+		add(Finding{"selfcheck", ConfLow, "the deduced profile does not replay every captured request: " + strings.Join(fields, ", ")})
 	}
 	return res, nil
 }
 
-// mergeOrder fusionne des séquences de noms en un ordre commun : la plus longue
-// sert de base, les noms manquants sont insérés après leur prédécesseur.
+// mergeOrder merges name sequences into a common order: the longest
+// serves as the base, missing names are inserted after their predecessor.
 func mergeOrder(seqs [][]string) (order, conflicts []string) {
 	base := 0
 	for i, s := range seqs {
@@ -291,7 +291,7 @@ var variableOfParam = map[string]string{
 	"key": "key", "ip": "ip", "ipv4": "ipv4", "ipv6": "ipv6", "trackerid": "tracker_id",
 }
 
-// mandatoryOmit : omission que le format exige pour une variable qui peut manquer.
+// mandatoryOmit: omission the format requires for a variable that may be missing.
 var mandatoryOmit = map[string]string{
 	"event": emulation.OmitNoEvent, "ip": emulation.OmitNoIP, "ipv4": emulation.OmitNoIPv4,
 	"ipv6": emulation.OmitNoIPv6, "trackerid": emulation.OmitNoTrackerID,
@@ -300,13 +300,13 @@ var mandatoryOmit = map[string]string{
 type paramStat struct {
 	name    string
 	present []bool
-	raws    []string // valeur brute par requête où le paramètre est présent
+	raws    []string // raw value per request where the parameter is present
 }
 
 func buildProfile(res *Result, https []httpObs, opts Options, add func(Finding)) (*emulation.Profile, error) {
 	n := len(https)
 
-	// Ordre et présence des paramètres.
+	// Order and presence of the parameters.
 	seqs := make([][]string, n)
 	dupSeen := false
 	for i, h := range https {
@@ -321,13 +321,13 @@ func buildProfile(res *Result, https []httpObs, opts Options, add func(Finding))
 		}
 	}
 	if dupSeen {
-		add(Finding{"query", ConfLow, "paramètre répété dans une requête : seule la première occurrence est prise en compte"})
+		add(Finding{"query", ConfLow, "parameter repeated within a request: only the first occurrence is taken into account"})
 	}
 	order, conflicts := mergeOrder(seqs)
 	if len(conflicts) > 0 {
-		add(Finding{"query.order", ConfLow, "ordre des paramètres incohérent entre requêtes pour : " + strings.Join(conflicts, ", ")})
+		add(Finding{"query.order", ConfLow, "inconsistent parameter order between requests for: " + strings.Join(conflicts, ", ")})
 	} else {
-		add(Finding{"query.order", ConfHigh, "ordre des paramètres : " + strings.Join(order, ", ")})
+		add(Finding{"query.order", ConfHigh, "parameter order: " + strings.Join(order, ", ")})
 	}
 	stats := make(map[string]*paramStat, len(order))
 	for _, name := range order {
@@ -341,7 +341,7 @@ func buildProfile(res *Result, https []httpObs, opts Options, add func(Finding))
 		stats[name] = st
 	}
 
-	// Encodage : preuves par paramètre, regroupées par encodeur compatible.
+	// Encoding: evidence per parameter, grouped by compatible encoder.
 	rawIP := map[string]bool{}
 	type group struct {
 		names []string
@@ -364,7 +364,7 @@ func buildProfile(res *Result, https []httpObs, opts Options, add func(Finding))
 			continue
 		}
 		if !ev.selfConsistent() {
-			add(Finding{"encoding." + name, ConfLow, "même octet vu brut et encodé, ou deux casses d'hexadécimal, dans le paramètre " + name})
+			add(Finding{"encoding." + name, ConfLow, "same byte seen raw and encoded, or two hexadecimal cases, in parameter " + name})
 		}
 		placed := false
 		for _, g := range groups {
@@ -391,7 +391,7 @@ func buildProfile(res *Result, https []httpObs, opts Options, add func(Finding))
 		global = groups[0]
 	}
 	if global == nil {
-		return nil, errors.New("aucun paramètre encodé exploitable (info_hash, peer_id)")
+		return nil, errors.New("no usable encoded parameter (info_hash, peer_id)")
 	}
 	for _, g := range groups {
 		enc, hexKnown, unseen := g.ev.encoding()
@@ -404,25 +404,25 @@ func buildProfile(res *Result, https []httpObs, opts Options, add func(Finding))
 				groupEnc[nm] = &e
 			}
 		}
-		add(Finding{"encoding." + label, confForAlphabet(g.ev.samples, 4), fmt.Sprintf("octets non encodés : %q, hexadécimal %s", enc.Keep, enc.Hex)})
+		add(Finding{"encoding." + label, confForAlphabet(g.ev.samples, 4), fmt.Sprintf("unencoded bytes: %q, hexadecimal %s", enc.Keep, enc.Hex)})
 		if !hexKnown {
-			add(Finding{"encoding." + label + ".hex", ConfLow, "aucun chiffre hexadécimal alphabétique dans un %XX : casse upper supposée"})
+			add(Finding{"encoding." + label + ".hex", ConfLow, "no alphabetic hexadecimal digit in a %XX: upper case assumed"})
 		}
 		if len(g.ev.encAlnum) > 0 {
-			add(Finding{"encoding." + label, ConfLow, "le client encode des caractères alphanumériques : non représentable dans le format"})
+			add(Finding{"encoding." + label, ConfLow, "the client encodes alphanumeric characters: not representable in the format"})
 		}
 		if len(g.ev.rawInvalid) > 0 {
-			add(Finding{"encoding." + label, ConfLow, "octets bruts non valides dans une URL (espace, contrôle ou >= 0x7F) : non représentable"})
+			add(Finding{"encoding." + label, ConfLow, "raw bytes not valid in a URL (space, control or >= 0x7F): not representable"})
 		}
 		if g.ev.malformed {
-			add(Finding{"encoding." + label, ConfLow, "séquence % mal formée observée"})
+			add(Finding{"encoding." + label, ConfLow, "malformed % sequence observed"})
 		}
 		if len(unseen) > 0 {
-			add(Finding{"encoding." + label + ".keep", ConfMedium, fmt.Sprintf("octets imprimables jamais observés (ni bruts ni encodés), donc encodés par défaut dans le profil : %s", bytesList(unseen))})
+			add(Finding{"encoding." + label + ".keep", ConfMedium, fmt.Sprintf("printable bytes never observed (neither raw nor encoded), hence encoded by default in the profile: %s", bytesList(unseen))})
 		}
 	}
 
-	// Paramètres de query.
+	// Query parameters.
 	numwantObserved := stats["numwant"] != nil
 	for _, name := range order {
 		st := stats[name]
@@ -448,7 +448,7 @@ func buildProfile(res *Result, https []httpObs, opts Options, add func(Finding))
 			if slices.Contains([]string{"port", "uploaded", "downloaded", "left", "numwant"}, name) {
 				for _, v := range st.raws {
 					if _, err := strconv.ParseInt(v, 10, 64); err != nil {
-						add(Finding{"query." + name, ConfLow, fmt.Sprintf("valeur %q non décimale", v)})
+						add(Finding{"query." + name, ConfLow, fmt.Sprintf("non-decimal value %q", v)})
 						break
 					}
 				}
@@ -457,21 +457,21 @@ func buildProfile(res *Result, https []httpObs, opts Options, add func(Finding))
 			first := st.raws[0]
 			for _, v := range st.raws[1:] {
 				if v != first {
-					add(Finding{"query." + name, ConfLow, fmt.Sprintf("valeur variable non reconnue (%q puis %q) : la première est reprise comme valeur fixe", first, v)})
+					add(Finding{"query." + name, ConfLow, fmt.Sprintf("unrecognized variable value (%q then %q): the first is kept as a fixed value", first, v)})
 					break
 				}
 			}
 			if strings.ContainsAny(first, "{}") {
-				add(Finding{"query." + name, ConfLow, fmt.Sprintf("valeur %q avec accolades : non représentable, paramètre ignoré", first)})
+				add(Finding{"query." + name, ConfLow, fmt.Sprintf("value %q with braces: not representable, parameter ignored", first)})
 				continue
 			}
 			prm.Value = first
 		}
 		omit, ok := omitFor(st, mandatoryOmit[name], https, opts)
 		if !ok {
-			add(Finding{"query." + name, ConfLow, fmt.Sprintf("présence irrégulière (%d requêtes sur %d) non expliquée par l'événement ni par le drapeau private : toujours émis", count, n)})
+			add(Finding{"query." + name, ConfLow, fmt.Sprintf("irregular presence (%d requests out of %d) not explained by the event or the private flag: always emitted", count, n)})
 		} else if count < n && len(omit) > 0 {
-			add(Finding{"query." + name, ConfMedium, fmt.Sprintf("absent de %d requête(s) sur %d : omission %v", n-count, n, omit)})
+			add(Finding{"query." + name, ConfMedium, fmt.Sprintf("absent from %d request(s) out of %d: omission %v", n-count, n, omit)})
 		}
 		prm.Omit = omit
 		prof.Query = append(prof.Query, prm)
@@ -492,13 +492,13 @@ func buildProfile(res *Result, https []httpObs, opts Options, add func(Finding))
 	headerAnalysis(prof, https, add)
 	udpAnalysis(prof, res.udpPkts, add)
 
-	// Identité du client.
+	// Client identity.
 	ua, _ := headerOf(prof.Headers, "User-Agent")
 	family, version, conf, note := deduceClient(ua, res.PeerID.Prefix)
 	if family == "" {
-		return nil, errors.New("famille et version du client introuvables (ni User-Agent ni préfixe de peer_id reconnaissable)")
+		return nil, errors.New("client family and version not found (neither User-Agent nor recognizable peer_id prefix)")
 	}
-	add(Finding{"client", conf, fmt.Sprintf("famille %s, version %s (%s)", family, version, note)})
+	add(Finding{"client", conf, fmt.Sprintf("family %s, version %s (%s)", family, version, note)})
 	prof.Family, prof.Version, prof.Name = family, version, family+"-"+version
 	prof.Released = opts.Released
 	if prof.Released == "" {
@@ -507,7 +507,7 @@ func buildProfile(res *Result, https []httpObs, opts Options, add func(Finding))
 	}
 	prof.References = referencesFor(family, version, opts.References)
 	if len(opts.References) == 0 && referenceURL(family, version) == "" {
-		add(Finding{"references", ConfLow, "famille sans source connue : référence provisoire, à remplacer par le code source du client (--reference)"})
+		add(Finding{"references", ConfLow, "family without a known source: provisional reference, to be replaced by the client source code (--reference)"})
 	}
 	var weak []string
 	for _, f := range res.Findings {
@@ -515,12 +515,12 @@ func buildProfile(res *Result, https []httpObs, opts Options, add func(Finding))
 			weak = append(weak, f.Field)
 		}
 	}
-	prof.Notes = fmt.Sprintf("Profil déduit par `seedmirage capture` de %d requête(s) HTTP et %d paquet(s) UDP ; released est la date de la capture, pas celle de la sortie du client.", res.HTTPRequests, res.UDPAnnounces)
+	prof.Notes = fmt.Sprintf("Profile deduced by `seedmirage capture` from %d HTTP request(s) and %d UDP packet(s); released is the capture date, not the client release date.", res.HTTPRequests, res.UDPAnnounces)
 	if len(weak) > 0 {
-		prof.Notes += " Déductions peu sûres : " + strings.Join(dedupe(weak), ", ") + " (voir report.md)."
+		prof.Notes += " Uncertain deductions: " + strings.Join(dedupe(weak), ", ") + " (see report.md)."
 	}
 	if err := prof.Validate(); err != nil {
-		return nil, fmt.Errorf("profil déduit invalide : %w", err)
+		return nil, fmt.Errorf("invalid deduced profile: %w", err)
 	}
 	return prof, nil
 }
@@ -553,9 +553,9 @@ func headerOf(hs []emulation.Header, name string) (string, bool) {
 	return "", false
 }
 
-// omitFor déduit les règles d'omission d'un paramètre d'après sa présence.
-// mandatory est l'omission exigée par le format pour sa variable (peut manquer
-// sans qu'on sache pourquoi : adresse IP inconnue, trackerid non reçu).
+// omitFor deduces the omission rules of a parameter from its presence.
+// mandatory is the omission required by the format for its variable (may be missing
+// without our knowing why: unknown IP address, trackerid not received).
 func omitFor(st *paramStat, mandatory string, https []httpObs, opts Options) (omit []string, ok bool) {
 	n := len(https)
 	absent := func(i int) bool { return !st.present[i] }
@@ -621,14 +621,14 @@ func omitFor(st *paramStat, mandatory string, https []httpObs, opts Options) (om
 func buildNumwant(prof *emulation.Profile, stats map[string]*paramStat, https []httpObs, observed bool, add func(Finding)) {
 	prof.Numwant = map[string]int{"none": -1, "started": -1, "completed": -1, "stopped": -1}
 	if !observed {
-		add(Finding{"numwant", ConfHigh, "aucun paramètre numwant dans les annonces HTTP : -1 (défaut du tracker)"})
+		add(Finding{"numwant", ConfHigh, "no numwant parameter in the HTTP announces: -1 (tracker default)"})
 		return
 	}
 	st := stats["numwant"]
 	vals := map[string]int{}
 	for i := range https {
 		if !st.present[i] {
-			add(Finding{"numwant", ConfLow, "numwant absent de certaines annonces et pas d'autres : non représentable, émis partout"})
+			add(Finding{"numwant", ConfLow, "numwant absent from some announces and not others: not representable, emitted everywhere"})
 			break
 		}
 	}
@@ -643,27 +643,27 @@ func buildNumwant(prof *emulation.Profile, stats map[string]*paramStat, https []
 		}
 		k := numwantKey(h.obs.event)
 		if old, seen := vals[k]; seen && old != v {
-			add(Finding{"numwant." + k, ConfLow, fmt.Sprintf("numwant variable pour l'événement %q (%d puis %d) : %d retenu", k, old, v, old)})
+			add(Finding{"numwant." + k, ConfLow, fmt.Sprintf("variable numwant for event %q (%d then %d): %d kept", k, old, v, old)})
 			continue
 		}
 		vals[k] = v
 	}
 	fill := func(k string, from ...string) {
 		if _, ok := vals[k]; ok {
-			add(Finding{"numwant." + k, ConfHigh, fmt.Sprintf("numwant %d observé", vals[k])})
+			add(Finding{"numwant." + k, ConfHigh, fmt.Sprintf("numwant %d observed", vals[k])})
 			return
 		}
 		for _, f := range from {
 			if v, ok := vals[f]; ok {
 				vals[k] = v
-				add(Finding{"numwant." + k, ConfLow, fmt.Sprintf("événement %q non observé : valeur de %q (%d) reprise", k, f, v)})
+				add(Finding{"numwant." + k, ConfLow, fmt.Sprintf("event %q not observed: value of %q (%d) reused", k, f, v)})
 				return
 			}
 		}
 		vals[k] = 0
-		add(Finding{"numwant." + k, ConfLow, fmt.Sprintf("événement %q non observé : 0 supposé", k)})
+		add(Finding{"numwant." + k, ConfLow, fmt.Sprintf("event %q not observed: 0 assumed", k)})
 	}
-	// Ordre : ce qui est observé d'abord, les manquants copient un voisin.
+	// Order: what is observed first, missing ones copy a neighbor.
 	for _, k := range []string{"started", "none", "completed", "stopped"} {
 		switch k {
 		case "started":
@@ -681,7 +681,7 @@ func buildNumwant(prof *emulation.Profile, stats map[string]*paramStat, https []
 	}
 }
 
-// udpAnalysis déduit si le client joint l'option BEP 41 (URLData) à ses annonces UDP.
+// udpAnalysis deduces whether the client attaches the BEP 41 option (URLData) to its UDP announces.
 func udpAnalysis(prof *emulation.Profile, pkts []UDPAnnounce, add func(Finding)) {
 	if len(pkts) == 0 {
 		return
@@ -694,13 +694,13 @@ func udpAnalysis(prof *emulation.Profile, pkts []UDPAnnounce, add func(Finding))
 	}
 	switch {
 	case with == len(pkts):
-		add(Finding{"udp.urlData", ConfHigh, fmt.Sprintf("option BEP 41 URLData présente dans les %d annonce(s) UDP", len(pkts))})
+		add(Finding{"udp.urlData", ConfHigh, fmt.Sprintf("BEP 41 URLData option present in the %d UDP announce(s)", len(pkts))})
 	case with == 0:
 		off := false
 		prof.UDP = &emulation.UDPSpec{URLData: &off}
-		add(Finding{"udp.urlData", ConfHigh, fmt.Sprintf("aucune option BEP 41 dans les %d annonce(s) UDP : udp.urlData = false", len(pkts))})
+		add(Finding{"udp.urlData", ConfHigh, fmt.Sprintf("no BEP 41 option in the %d UDP announce(s): udp.urlData = false", len(pkts))})
 	default:
-		add(Finding{"udp.urlData", ConfLow, fmt.Sprintf("option BEP 41 dans %d annonce(s) UDP sur %d : vraie par défaut", with, len(pkts))})
+		add(Finding{"udp.urlData", ConfLow, fmt.Sprintf("BEP 41 option in %d UDP announce(s) out of %d: true by default", with, len(pkts))})
 	}
 }
 
@@ -708,7 +708,7 @@ func headerAnalysis(prof *emulation.Profile, https []httpObs, add func(Finding))
 	n := len(https)
 	prof.Headers = []emulation.Header{}
 	var seqs [][]string
-	// hostAt : nombre d'en-têtes (Host exclu) qui précèdent Host ; -1 tant qu'inconnu.
+	// hostAt: number of headers (Host excluded) that precede Host; -1 while unknown.
 	hostAt, hostVaries := -1, false
 	for _, h := range https {
 		var seq []string
@@ -726,18 +726,18 @@ func headerAnalysis(prof *emulation.Profile, https []httpObs, add func(Finding))
 		}
 		seqs = append(seqs, seq)
 		if h.req.Proto != "HTTP/1.1" {
-			add(Finding{"request.proto", ConfMedium, fmt.Sprintf("version HTTP %q : le client HTTP de seedmirage parle HTTP/1.1", h.req.Proto)})
+			add(Finding{"request.proto", ConfMedium, fmt.Sprintf("HTTP version %q: the seedmirage HTTP client speaks HTTP/1.1", h.req.Proto)})
 		}
 		if h.req.Method != "GET" {
-			add(Finding{"request.method", ConfMedium, fmt.Sprintf("méthode %q : seul GET est reproduit", h.req.Method)})
+			add(Finding{"request.method", ConfMedium, fmt.Sprintf("method %q: only GET is reproduced", h.req.Method)})
 		}
 	}
 	if hostVaries {
-		add(Finding{"headers.host", ConfLow, "position de Host variable entre les requêtes : la première est reprise"})
+		add(Finding{"headers.host", ConfLow, "Host position varies between requests: the first is kept"})
 	}
 	order, conflicts := mergeOrder(seqs)
 	if len(conflicts) > 0 {
-		add(Finding{"headers.order", ConfLow, "ordre des en-têtes incohérent entre requêtes pour : " + strings.Join(conflicts, ", ")})
+		add(Finding{"headers.order", ConfLow, "inconsistent header order between requests for: " + strings.Join(conflicts, ", ")})
 	}
 	for _, name := range order {
 		var vals []string
@@ -752,25 +752,25 @@ func headerAnalysis(prof *emulation.Profile, https []httpObs, add func(Finding))
 			}
 		}
 		if count < n {
-			add(Finding{"headers." + name, ConfLow, fmt.Sprintf("en-tête présent dans %d requête(s) sur %d : ignoré", count, n)})
+			add(Finding{"headers." + name, ConfLow, fmt.Sprintf("header present in %d request(s) out of %d: ignored", count, n)})
 			continue
 		}
 		for _, v := range vals[1:] {
 			if v != vals[0] {
-				add(Finding{"headers." + name, ConfLow, fmt.Sprintf("valeur variable (%q puis %q) : la première est reprise", vals[0], v)})
+				add(Finding{"headers." + name, ConfLow, fmt.Sprintf("variable value (%q then %q): the first is kept", vals[0], v)})
 				break
 			}
 		}
 		prof.Headers = append(prof.Headers, emulation.Header{Name: name, Value: vals[0]})
 	}
 	if hostAt > 0 {
-		// Host n'est pas en premier : le profil en fixe la position (HostPlaceholder).
+		// Host is not first: the profile fixes its position (HostPlaceholder).
 		at := min(hostAt, len(prof.Headers))
 		host := emulation.Header{Name: "Host", Value: emulation.HostPlaceholder}
 		prof.Headers = slices.Insert(prof.Headers, at, host)
-		add(Finding{"headers.host", ConfHigh, fmt.Sprintf("Host en position %d : entrée Host {host} ajoutée au profil", at+1)})
+		add(Finding{"headers.host", ConfHigh, fmt.Sprintf("Host at position %d: Host {host} entry added to the profile", at+1)})
 	}
-	add(Finding{"headers", ConfHigh, fmt.Sprintf("%d en-tête(s) dans l'ordre reçu", len(prof.Headers))})
+	add(Finding{"headers", ConfHigh, fmt.Sprintf("%d header(s) in received order", len(prof.Headers))})
 }
 
 var uaRe = regexp.MustCompile(`^([^/\s]+)[/\s]+([0-9A-Za-z][0-9A-Za-z._+-]*)`)
@@ -803,7 +803,7 @@ func base62Digit(c byte) int {
 	return -1
 }
 
-// deduceClient déduit famille et version du User-Agent, à défaut du préfixe de peer_id.
+// deduceClient deduces family and version from the User-Agent, failing that from the peer_id prefix.
 func deduceClient(ua string, prefix []byte) (family, version string, conf Confidence, note string) {
 	if m := uaRe.FindStringSubmatch(ua); m != nil {
 		if f := normalizeFamily(m[1]); f != "" {
@@ -820,7 +820,7 @@ func deduceClient(ua string, prefix []byte) (family, version string, conf Confid
 				}
 				parts = append(parts, strconv.Itoa(d))
 			}
-			return f, strings.Join(parts, "."), ConfLow, "préfixe de peer_id " + strconv.Quote(string(prefix)) + ", pas de User-Agent exploitable"
+			return f, strings.Join(parts, "."), ConfLow, "peer_id prefix " + strconv.Quote(string(prefix)) + ", no usable User-Agent"
 		}
 	}
 	return "", "", ConfLow, ""
@@ -845,15 +845,15 @@ func referenceURL(family, version string) string {
 func referencesFor(family, version string, extra []string) []emulation.Reference {
 	var refs []emulation.Reference
 	if u := referenceURL(family, version); u != "" {
-		refs = append(refs, emulation.Reference{URL: u, Note: "version du client capturée ; la capture (raw.jsonl) fait foi, le code source reste à citer ligne par ligne"})
+		refs = append(refs, emulation.Reference{URL: u, Note: "captured client version; the capture (raw.jsonl) is authoritative, the source code remains to be cited line by line"})
 	}
 	for _, u := range extra {
-		refs = append(refs, emulation.Reference{URL: u, Note: "source du client indiquée avec --reference"})
+		refs = append(refs, emulation.Reference{URL: u, Note: "client source given with --reference"})
 	}
 	if len(refs) == 0 {
 		refs = append(refs, emulation.Reference{
 			URL:  "https://example.invalid/a-completer",
-			Note: "capture sans source citée : à remplacer par le code source du client (tag, fichier, lignes)",
+			Note: "capture without a cited source: to be replaced by the client source code (tag, file, lines)",
 		})
 	}
 	return refs

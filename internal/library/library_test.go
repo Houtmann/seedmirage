@@ -101,7 +101,7 @@ func TestScanAddRemoveModify(t *testing.T) {
 		t.Errorf("remove: %+v", ch)
 	}
 
-	// modification : même fichier, autre contenu (taille différente donc détecté sans dépendre de l'horloge du FS)
+	// modification: same file, other content (different size so detected without depending on the FS clock)
 	f.write(t, "b.torrent", "b-longer-name")
 	ch, _ = f.lib.Scan()
 	if len(ch.Removed) != 1 || ch.Removed[0] != hashOf("b") || len(ch.Added) != 1 || ch.Added[0].Name != "b-longer-name" {
@@ -145,7 +145,7 @@ func TestInvalidFileReportedOnce(t *testing.T) {
 	if invalid != 1 {
 		t.Errorf("torrent.invalid published %d times, want 1", invalid)
 	}
-	// le fichier est corrigé : il devient valide
+	// the file is fixed: it becomes valid
 	f.write(t, "bad.torrent", "fixed")
 	ch, _ := f.lib.Scan()
 	if len(ch.Added) != 1 || ch.Added[0].Name != "fixed" {
@@ -172,7 +172,7 @@ func TestDuplicateHashIsInvalid(t *testing.T) {
 func TestArchiveCollisionAndRestore(t *testing.T) {
 	f := newFixture(t)
 	for i, name := range []string{"x", "y", "z"} {
-		// trois torrents différents portant le même nom de fichier, un à la fois
+		// three different torrents carrying the same file name, one at a time
 		f.write(t, "same.torrent", name)
 		ch, _ := f.lib.Scan()
 		if len(ch.Added) != 1 {
@@ -225,7 +225,7 @@ func TestAdd(t *testing.T) {
 	if _, err := f.lib.Add("other.torrent", tdata("movie")); !errors.Is(err, ErrExists) {
 		t.Errorf("duplicate hash accepted: %v", err)
 	}
-	// même nom de fichier, autre torrent : jamais d'écrasement
+	// same file name, other torrent: never overwritten
 	tt2, err := f.lib.Add("movie.torrent", tdata("movie2"))
 	if err != nil || filepath.Base(tt2.Path) != "movie-1.torrent" {
 		t.Fatalf("collision: %v %v", tt2, err)
@@ -241,7 +241,7 @@ func TestAdd(t *testing.T) {
 	if _, err := f.lib.Add("big", make([]byte, MaxTorrentSize+1)); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("oversize accepted: %v", err)
 	}
-	// aucun fichier temporaire résiduel
+	// no leftover temporary file
 	entries, _ := os.ReadDir(f.dir)
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), ".tmp") {

@@ -10,28 +10,28 @@ import (
 	"seedmirage/internal/torrenttest"
 )
 
-// HardBytes sont les octets d'info_hash « difficiles » à encoder que la
-// capture cherche à couvrir : ceux qui diffèrent d'un client à l'autre (restent
-// bruts ou passent en %XX), plus les octets de contrôle et hors ASCII.
+// HardBytes are the "hard" info_hash bytes to encode that the
+// capture tries to cover: those that differ from one client to another (stay
+// raw or become %XX), plus control bytes and non-ASCII bytes.
 var HardBytes = []byte{0x00, 0x20, '%', '+', '!', '\'', '(', ')', '*', '-', '.', '_', '~', 0x80, 0xFF}
 
-// TorrentInfo décrit un .torrent factice de la capture.
+// TorrentInfo describes a fake .torrent of the capture.
 type TorrentInfo struct {
 	File        string `json:"file"`
 	Name        string `json:"name"`
-	InfoHash    string `json:"infoHash"` // hexadécimal
+	InfoHash    string `json:"infoHash"` // hexadecimal
 	Length      int64  `json:"length"`
 	Private     bool   `json:"private"`
 	Transport   string `json:"transport"` // http | udp
 	AnnounceURL string `json:"announceUrl"`
 }
 
-// Manifest est capture/manifest.json : les torrents générés.
+// Manifest is capture/manifest.json: the generated torrents.
 type Manifest struct {
 	Torrents []TorrentInfo `json:"torrents"`
 }
 
-// PrivateFunc renvoie la fonction « ce torrent est-il privé ? » pour Options.Private.
+// PrivateFunc returns the "is this torrent private?" function for Options.Private.
 func (m Manifest) PrivateFunc() func([20]byte) bool {
 	priv := map[[20]byte]bool{}
 	for _, t := range m.Torrents {
@@ -46,7 +46,7 @@ func (m Manifest) PrivateFunc() func([20]byte) bool {
 	return func(ih [20]byte) bool { return priv[ih] }
 }
 
-// ParseManifest relit manifest.json.
+// ParseManifest re-reads manifest.json.
 func ParseManifest(data []byte) (Manifest, error) {
 	var m Manifest
 	if err := json.Unmarshal(data, &m); err != nil {
@@ -55,16 +55,16 @@ func ParseManifest(data []byte) (Manifest, error) {
 	return m, nil
 }
 
-// GeneratedTorrent est un .torrent prêt à écrire.
+// GeneratedTorrent is a .torrent ready to be written.
 type GeneratedTorrent struct {
 	Info TorrentInfo
 	Data []byte
 }
 
-// TorrentConfig règle la génération.
+// TorrentConfig configures the generation.
 type TorrentConfig struct {
 	HTTP, UDP int
-	// Host : « hôte:port » que les clients doivent joindre (dans les URL d'annonce).
+	// Host: "host:port" that the clients must reach (in the announce URLs).
 	Host string
 	Rand *rand.Rand
 }
@@ -97,24 +97,24 @@ func hardMask(ih [20]byte) uint32 {
 	return m
 }
 
-// GenerateTorrents fabrique les .torrent factices. Les info_hash des torrents
-// HTTP sont choisis (parmi 20 000 candidats, glouton) pour couvrir un maximum
-// d'octets de HardBytes à eux tous : c'est ce qui permet de déduire l'encodage.
-// Le dernier torrent HTTP est privé quand il y en a au moins deux (certains
-// clients n'envoient certains paramètres que pour les torrents privés).
+// GenerateTorrents builds the fake .torrent files. The info_hash of the HTTP
+// torrents are chosen (among 20,000 candidates, greedy) to cover as many
+// HardBytes as possible all together: this is what makes it possible to deduce the encoding.
+// The last HTTP torrent is private when there are at least two (some
+// clients only send certain parameters for private torrents).
 func GenerateTorrents(cfg TorrentConfig) ([]GeneratedTorrent, error) {
 	if cfg.HTTP < 1 {
-		return nil, fmt.Errorf("au moins un torrent HTTP est nécessaire")
+		return nil, fmt.Errorf("at least one HTTP torrent is required")
 	}
 	if cfg.UDP < 0 {
-		return nil, fmt.Errorf("nombre de torrents UDP négatif")
+		return nil, fmt.Errorf("negative number of UDP torrents")
 	}
 	if cfg.Host == "" || cfg.Rand == nil {
-		return nil, fmt.Errorf("hôte d'annonce et source aléatoire obligatoires")
+		return nil, fmt.Errorf("announce host and random source are required")
 	}
 	salt := cfg.Rand.Uint64()
-	// L'indicateur private est dans le dictionnaire info : il change l'info_hash.
-	// Les candidats sont donc hachés dans les deux variantes.
+	// The private flag is in the info dictionary: it changes the info_hash.
+	// The candidates are therefore hashed in both variants.
 	var masks, masksP [candidatePool]uint32
 	for j := range candidatePool {
 		o := candidate(salt, j)
@@ -124,8 +124,8 @@ func GenerateTorrents(cfg TorrentConfig) ([]GeneratedTorrent, error) {
 	}
 	used := map[int]bool{}
 	var covered uint32
-	// pick choisit un candidat inutilisé : le meilleur gain de couverture si
-	// greedy, sinon le premier libre.
+	// pick chooses an unused candidate: the best coverage gain if
+	// greedy, otherwise the first free one.
 	pick := func(greedy, private bool) int {
 		ms := &masks
 		if private {
@@ -169,7 +169,7 @@ func GenerateTorrents(cfg TorrentConfig) ([]GeneratedTorrent, error) {
 			Data: torrenttest.Build(o),
 		})
 	}
-	// Le torrent privé est choisi en premier : il a moins de candidats utiles.
+	// The private torrent is chosen first: it has fewer useful candidates.
 	privIdx := -1
 	if cfg.HTTP >= 2 {
 		privIdx = cfg.HTTP - 1

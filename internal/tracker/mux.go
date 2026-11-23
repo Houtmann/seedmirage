@@ -9,8 +9,8 @@ import (
 	"seedmirage/internal/torrent"
 )
 
-// Mux choisit le client selon le schéma de l'URL (http/https ou udp).
-// Il implémente lui-même Client.
+// Mux picks the client according to the URL scheme (http/https or udp).
+// It implements Client itself.
 type Mux struct {
 	HTTP Client
 	UDP  Client
@@ -18,13 +18,13 @@ type Mux struct {
 
 var _ Client = (*Mux)(nil)
 
-// NewMux assemble un Mux avec les clients par défaut.
+// NewMux assembles a Mux with the default clients.
 func NewMux() *Mux {
 	return &Mux{HTTP: NewHTTP(HTTPOptions{}), UDP: NewUDP(UDPOptions{})}
 }
 
-// ForURL renvoie le client du schéma de u ; schéma inconnu : un client dont
-// chaque appel échoue avec ErrUnsupportedScheme.
+// ForURL returns the client for u's scheme; unknown scheme: a client whose
+// every call fails with ErrUnsupportedScheme.
 func (m *Mux) ForURL(u *url.URL) Client {
 	if u != nil {
 		switch u.Scheme {
@@ -37,12 +37,12 @@ func (m *Mux) ForURL(u *url.URL) Client {
 	return unsupportedClient{}
 }
 
-// Announce délègue au client du schéma.
+// Announce delegates to the scheme's client.
 func (m *Mux) Announce(ctx context.Context, u *url.URL, a emulation.Announce, p emulation.AnnounceParams) (*Response, error) {
 	return m.ForURL(u).Announce(ctx, u, a, p)
 }
 
-// Scrape délègue au client du schéma.
+// Scrape delegates to the scheme's client.
 func (m *Mux) Scrape(ctx context.Context, u *url.URL, hashes []torrent.InfoHash) (map[torrent.InfoHash]ScrapeStats, error) {
 	return m.ForURL(u).Scrape(ctx, u, hashes)
 }
@@ -57,8 +57,8 @@ func (unsupportedClient) Scrape(_ context.Context, u *url.URL, _ []torrent.InfoH
 	return nil, fmt.Errorf("scrape %s: %w", RedactURL(u), ErrUnsupportedScheme)
 }
 
-// SetScrapeProfile applique les en-têtes et l'encodage d'info_hash du profil
-// actif aux scrapes HTTP (sans effet si le client HTTP n'est pas un *HTTPClient).
+// SetScrapeProfile applies the active profile's headers and info_hash
+// encoding to HTTP scrapes (no effect if the HTTP client is not an *HTTPClient).
 func (m *Mux) SetScrapeProfile(headers []emulation.Header, enc *emulation.Encoding) {
 	if c, ok := m.HTTP.(*HTTPClient); ok {
 		c.SetScrapeProfile(headers, enc)

@@ -1,27 +1,27 @@
-// Package events fournit le bus pub/sub interne. Il ne bloque jamais
-// l'émetteur : un abonné lent perd des événements.
+// Package events provides the internal pub/sub bus. It never blocks
+// the sender: a slow subscriber loses events.
 package events
 
 import "sync"
 
 type subscriber struct {
 	ch      chan Event
-	dropped int // événements perdus depuis la dernière livraison
+	dropped int // events lost since the last delivery
 }
 
-// Bus diffuse des événements à ses abonnés. Sûr en concurrence ; la valeur
-// nulle n'est pas utilisable, créer avec NewBus.
+// Bus broadcasts events to its subscribers. Safe for concurrent use; the zero
+// value is not usable, create with NewBus.
 type Bus struct {
 	mu   sync.Mutex
 	subs map[*subscriber]struct{}
 }
 
-// NewBus crée un bus sans abonné.
+// NewBus creates a bus with no subscribers.
 func NewBus() *Bus { return &Bus{subs: make(map[*subscriber]struct{})} }
 
-// Publish remet ev à chaque abonné sans jamais attendre : si le tampon d'un
-// abonné est plein, l'événement est perdu pour lui et le compteur Dropped du
-// prochain événement qu'il recevra est incrémenté. Sans effet sur un bus nil.
+// Publish hands ev to each subscriber without ever waiting: if a
+// subscriber's buffer is full, the event is lost for it and the Dropped
+// counter of the next event it receives is incremented. No effect on a nil bus.
 func (b *Bus) Publish(ev Event) {
 	if b == nil {
 		return
@@ -40,8 +40,8 @@ func (b *Bus) Publish(ev Event) {
 	}
 }
 
-// Subscribe s'abonne avec un tampon de buf événements (au moins 1). cancel se
-// désabonne, ferme le canal, et est idempotent.
+// Subscribe subscribes with a buffer of buf events (at least 1). cancel
+// unsubscribes, closes the channel, and is idempotent.
 func (b *Bus) Subscribe(buf int) (<-chan Event, func()) {
 	if buf < 1 {
 		buf = 1

@@ -10,7 +10,7 @@ import (
 	"seedmirage/internal/trackertest"
 )
 
-// SetScrapeProfile : en-têtes et encodage de l'info_hash suivent le profil, à chaud ; min_request_interval est lu.
+// SetScrapeProfile: headers and info_hash encoding follow the profile, on the fly; min_request_interval is read.
 func TestScrapeProfileHotUpdateAndMinRequestInterval(t *testing.T) {
 	tr := trackertest.NewHTTP(t)
 	h := torrent.InfoHash{0xAB, '-', 0x0f, 'z'}

@@ -13,71 +13,71 @@ import (
 	"seedmirage/internal/clock"
 )
 
-// Hash est l'info_hash d'un torrent.
+// Hash is the info_hash of a torrent.
 type Hash = [20]byte
 
-// SeedStats sont les compteurs d'un torrent pour le tracker. Uploaded et
-// Downloaded sont ceux de la session (remis à 0 par ResetSession) ; Left =
-// taille − progression. Sans téléchargement simulé (SetProgress), Downloaded
-// et Left valent 0.
+// SeedStats holds a torrent's counters for the tracker. Uploaded and
+// Downloaded are session values (reset to 0 by ResetSession); Left =
+// size − progress. Without simulated download (SetProgress), Downloaded
+// and Left are 0.
 type SeedStats struct {
 	Uploaded   int64
 	Downloaded int64
 	Left       int64
 }
 
-// Config configure un Dispatcher.
+// Config configures a Dispatcher.
 type Config struct {
 	Clock clock.Clock // obligatoire
 	Tick  time.Duration
 	Model SpeedModel // nil : vitesse globale 0
 
-	// NoiseRand active le bruit par torrent (facteur lissé dans [0,8 ; 1,2]
-	// appliqué aux poids) ; nil : pas de bruit, répartition purement
-	// proportionnelle. Utilisé sous le verrou du Dispatcher uniquement.
+	// NoiseRand enables per-torrent noise (smoothed factor in [0.8, 1.2]
+	// applied to the weights); nil: no noise, purely proportional
+	// distribution. Used under the Dispatcher lock only.
 	NoiseRand *rand.Rand
 
-	// OnSpeedsChanged reçoit une copie de la table des vitesses chaque fois
-	// qu'elle change. Appelée hors du verrou principal, de façon sérialisée
-	// et dans l'ordre ; elle ne doit pas appeler de méthode qui modifie le
-	// Dispatcher (Register, UpdatePeers…) de façon synchrone.
+	// OnSpeedsChanged receives a copy of the speed table each time it
+	// changes. Called outside the main lock, serialized and in order; it
+	// must not synchronously call a method that mutates the Dispatcher
+	// (Register, UpdatePeers…).
 	OnSpeedsChanged func(map[Hash]int64)
 }
 
-// DefaultTick est la période de Run par défaut.
+// DefaultTick is the default period of Run.
 const DefaultTick = time.Second
 
 const nsPerSecond = 1_000_000_000
 
-// downloadUploadDivisor : pendant le téléchargement, l'upload vaut 1/5 (×0,2).
+// downloadUploadDivisor: while downloading, upload is 1/5 (×0.2).
 const downloadUploadDivisor = 5
 
 type entry struct {
 	seeders, leechers int
 	uploaded          int64
-	rem               uint64 // reste fractionnaire en octet×ns (< 1e9)
+	rem               uint64 // fractional remainder in byte×ns (< 1e9)
 	speed             int64
-	noise             float64       // facteur de bruit lissé (1 = neutre)
-	size              int64         // taille du torrent (0 : inconnue)
-	interval          time.Duration // dernier intervalle d'annonce (0 : inconnu)
-	win               *window       // upload sur 24 h (si DailyRatioMax > 0 ou budget d'essaim)
+	noise             float64       // smoothed noise factor (1 = neutral)
+	size              int64         // torrent size (0: unknown)
+	interval          time.Duration // last announce interval (0: unknown)
+	win               *window       // 24 h upload (if DailyRatioMax > 0 or swarm budget)
 	comp              []compSample  // completions counter history (tracker scrape), for the swarm budget
 
-	// sessionStart : instant de ResetSession (nouvelle session) ; zéro = jamais
-	// remis à zéro, donc pas de rampe.
+	// sessionStart: instant of ResetSession (new session); zero = never
+	// reset, hence no ramp.
 	sessionStart time.Time
 
-	// Téléchargement simulé : sim est vrai après SetProgress. Tant que
-	// progress < size, le torrent « télécharge » à dlSpeed et son upload est
-	// réduit (voir recalcLocked). progress ne décroît jamais et reste ≤ size.
+	// Simulated download: sim is true after SetProgress. As long as
+	// progress < size, the torrent "downloads" at dlSpeed and its upload is
+	// reduced (see recalcLocked). progress never decreases and stays ≤ size.
 	sim       bool
-	progress  int64  // octets déjà « téléchargés » (cumul, toutes sessions)
-	startProg int64  // progress au début de la session (Downloaded = progress − startProg)
-	dlSpeed   int64  // vitesse de téléchargement courante (o/s)
-	dlRem     uint64 // reste fractionnaire du téléchargement (octet×ns, < 1e9)
+	progress  int64  // bytes already "downloaded" (cumulative, all sessions)
+	startProg int64  // progress at the start of the session (Downloaded = progress − startProg)
+	dlSpeed   int64  // current download speed (B/s)
+	dlRem     uint64 // fractional download remainder (byte×ns, < 1e9)
 }
 
-// downloading : le torrent n'est pas encore complet.
+// downloading: the torrent is not complete yet.
 func (e *entry) downloading() bool { return e.sim && e.progress < e.size }
 
 type notification struct {
@@ -85,17 +85,17 @@ type notification struct {
 	speeds map[Hash]int64
 }
 
-// Dispatcher répartit la vitesse globale et fait avancer les compteurs.
+// Dispatcher distributes the global speed and advances the counters.
 //
-// Compteurs : à chaque événement (tick, Register, UpdatePeers…, Stats), le
-// temps écoulé depuis la dernière référence est mesuré par l'horloge, et
-// uploaded += speed × élapsé en arithmétique entière 128 bits (octets × ns),
-// le reste (< 1e9) étant reporté par torrent : aucune perte cumulée. Les
-// vitesses ne changeant qu'après avoir « réglé » les compteurs, chaque
-// intervalle est facturé à la vitesse qui était réellement en vigueur.
-// La référence de temps est le premier événement (Run, ou une mutation).
+// Counters: on each event (tick, Register, UpdatePeers…, Stats), the
+// time elapsed since the last reference is measured by the clock, and
+// uploaded += speed × elapsed in 128-bit integer arithmetic (bytes × ns),
+// the remainder (< 1e9) being carried per torrent: no cumulative loss. As
+// speeds only change after the counters have been "settled", each
+// interval is billed at the speed that was actually in effect.
+// The time reference is the first event (Run, or a mutation).
 //
-// Répartition : voir allocate.
+// Distribution: see allocate.
 type Dispatcher struct {
 	clk  clock.Clock
 	tick time.Duration
@@ -104,21 +104,21 @@ type Dispatcher struct {
 	mu       sync.Mutex
 	model    SpeedModel
 	caps     Caps
-	dlMin    int64 // vitesse de téléchargement simulée, bornes en o/s
+	dlMin    int64 // simulated download speed, bounds in B/s
 	dlMax    int64
-	ramp     time.Duration // durée de la rampe de vitesse après ResetSession (0 : aucune)
+	ramp     time.Duration // speed ramp duration after ResetSession (0: none)
 	torrents map[Hash]*entry
 	last     time.Time
 	started  bool
 	seq      uint64
 	noiseRng *rand.Rand
-	noiseAt  time.Time // dernier avancement du bruit
+	noiseAt  time.Time // last noise advance
 
 	notifyMu  sync.Mutex
 	delivered uint64
 }
 
-// New crée un Dispatcher.
+// New creates a Dispatcher.
 func New(cfg Config) *Dispatcher {
 	tick := cfg.Tick
 	if tick <= 0 {
@@ -134,8 +134,8 @@ func New(cfg Config) *Dispatcher {
 	}
 }
 
-// Register ajoute un torrent (sans effet s'il existe). Sans information
-// d'essaim, son poids est 0 donc sa vitesse aussi.
+// Register adds a torrent (no effect if it exists). Without swarm
+// information, its weight is 0 and so is its speed.
 func (d *Dispatcher) Register(h Hash) {
 	d.mutate(func() {
 		if _, ok := d.torrents[h]; !ok {
@@ -144,13 +144,13 @@ func (d *Dispatcher) Register(h Hash) {
 	})
 }
 
-// Unregister retire un torrent (ses compteurs sont perdus).
+// Unregister removes a torrent (its counters are lost).
 func (d *Dispatcher) Unregister(h Hash) {
 	d.mutate(func() { delete(d.torrents, h) })
 }
 
-// UpdatePeers met à jour l'essaim d'un torrent enregistré ; seeders est déjà
-// corrigé de −1 par l'appelant.
+// UpdatePeers updates the swarm of a registered torrent; seeders is already
+// corrected by −1 by the caller.
 func (d *Dispatcher) UpdatePeers(h Hash, seeders, leechers int) {
 	d.mutate(func() {
 		if e, ok := d.torrents[h]; ok {
@@ -170,12 +170,12 @@ func (d *Dispatcher) UpdateCompletions(h Hash, total int64) {
 	})
 }
 
-// SetModel remplace le modèle de vitesse (nil : vitesse globale 0).
+// SetModel replaces the speed model (nil: global speed 0).
 func (d *Dispatcher) SetModel(m SpeedModel) { d.mutate(func() { d.model = m }) }
 
-// SetNoise active (rng non nil) ou désactive (nil) le bruit par torrent à
-// chaud. Désactivé, les facteurs de bruit reviennent à 1 : la répartition est
-// de nouveau purement proportionnelle. rng n'est utilisé que sous le verrou.
+// SetNoise enables (rng non-nil) or disables (nil) per-torrent noise on
+// the fly. Disabled, the noise factors return to 1: the distribution is
+// purely proportional again. rng is only used under the lock.
 func (d *Dispatcher) SetNoise(rng *rand.Rand) {
 	d.mutate(func() {
 		d.noiseRng = rng
@@ -186,11 +186,11 @@ func (d *Dispatcher) SetNoise(rng *rand.Rand) {
 	})
 }
 
-// SetCaps installe les plafonds de plausibilité (Caps{} : aucun plafond).
+// SetCaps installs the plausibility caps (Caps{}: no cap).
 func (d *Dispatcher) SetCaps(c Caps) { d.mutate(func() { d.caps = c }) }
 
-// SetTorrentInfo renseigne la taille du torrent et le dernier intervalle
-// d'annonce du tracker ; une valeur ≤ 0 laisse la précédente.
+// SetTorrentInfo sets the torrent size and the last announce interval
+// of the tracker's announce; a value ≤ 0 keeps the previous one.
 func (d *Dispatcher) SetTorrentInfo(h Hash, size int64, interval time.Duration) {
 	d.mutate(func() {
 		if e, ok := d.torrents[h]; ok {
@@ -204,18 +204,18 @@ func (d *Dispatcher) SetTorrentInfo(h Hash, size int64, interval time.Duration) 
 	})
 }
 
-// SetDownloadRates fixe les bornes (o/s) de la vitesse de téléchargement
-// simulée ; valeurs négatives ramenées à 0, max < min ramené à min.
+// SetDownloadRates sets the bounds (B/s) of the simulated download speed;
+// negative values are brought to 0, max < min is brought to min.
 func (d *Dispatcher) SetDownloadRates(minRate, maxRate int64) {
 	minRate = max(minRate, 0)
 	maxRate = max(maxRate, minRate)
 	d.mutate(func() { d.dlMin, d.dlMax = minRate, maxRate })
 }
 
-// SetProgress active le téléchargement simulé du torrent : il a déjà
-// « téléchargé » progress octets sur size (borné à [0, size]). À appeler
-// avant ResetSession, uniquement pour un torrent incomplet ; sans appel, le
-// torrent est complet (Left = 0).
+// SetProgress enables the torrent's simulated download: it has already
+// "downloaded" progress bytes out of size (clamped to [0, size]). To be called
+// before ResetSession, only for an incomplete torrent; without a call, the
+// torrent is complete (Left = 0).
 func (d *Dispatcher) SetProgress(h Hash, size, progress int64) {
 	d.mutate(func() {
 		if e, ok := d.torrents[h]; ok && size > 0 {
@@ -226,16 +226,16 @@ func (d *Dispatcher) SetProgress(h Hash, size, progress int64) {
 	})
 }
 
-// SetRamp fixe la durée de la montée en charge d'une session : après
-// ResetSession, la vitesse d'un torrent croît linéairement de 0 à sa valeur
-// normale sur cette durée. La rampe ne fait que baisser la vitesse (les plafonds
-// et le budget d'essaim s'appliquent avant) ; d ≤ 0 la désactive.
+// SetRamp sets the duration of a session's ramp-up: after
+// ResetSession, a torrent's speed grows linearly from 0 to its normal
+// value over this duration. The ramp only lowers the speed (caps
+// and the swarm budget apply before); d ≤ 0 disables it.
 func (d *Dispatcher) SetRamp(ramp time.Duration) {
 	d.mutate(func() { d.ramp = max(ramp, 0) })
 }
 
-// ResetSession remet à zéro les compteurs de session d'un torrent (nouveau
-// `started`) ; la progression du téléchargement simulé est conservée.
+// ResetSession resets a torrent's session counters (new
+// `started`); the simulated download progress is kept.
 func (d *Dispatcher) ResetSession(h Hash) {
 	d.mutate(func() {
 		if e, ok := d.torrents[h]; ok {
@@ -246,8 +246,8 @@ func (d *Dispatcher) ResetSession(h Hash) {
 	})
 }
 
-// Stats renvoie les compteurs à jour de l'instant présent (zéro si le
-// torrent est inconnu).
+// Stats returns the up-to-date counters at the present instant (zero if the
+// torrent is unknown).
 func (d *Dispatcher) Stats(h Hash) SeedStats {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -264,20 +264,20 @@ func (d *Dispatcher) Stats(h Hash) SeedStats {
 	return st
 }
 
-// Speeds renvoie une copie des vitesses courantes (octets/s).
+// Speeds returns a copy of the current speeds (bytes/s).
 func (d *Dispatcher) Speeds() map[Hash]int64 {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.speedsLocked()
 }
 
-// Run fait tourner le dispatcher jusqu'à l'annulation de ctx : à chaque tick
-// les compteurs avancent et les vitesses sont recalculées (le modèle peut
-// avoir changé). Run est synchrone : l'appelant possède et attend la goroutine.
+// Run runs the dispatcher until ctx is cancelled: on each tick
+// counters advance and speeds are recomputed (the model may
+// have changed). Run is synchronous: the caller owns and waits for the goroutine.
 func (d *Dispatcher) Run(ctx context.Context) error {
 	t := d.clk.NewTicker(d.tick)
 	defer t.Stop()
-	d.mutate(nil) // fixe la référence de temps
+	d.mutate(nil) // sets the time reference
 	for {
 		select {
 		case <-ctx.Done():
@@ -288,8 +288,8 @@ func (d *Dispatcher) Run(ctx context.Context) error {
 	}
 }
 
-// mutate règle les compteurs, applique fn, recalcule les vitesses puis
-// notifie hors verrou si elles ont changé.
+// mutate settles the counters, applies fn, recomputes the speeds, then
+// notifies outside the lock if they changed.
 func (d *Dispatcher) mutate(fn func()) {
 	d.mu.Lock()
 	now := d.clk.Now()
@@ -308,7 +308,7 @@ func (d *Dispatcher) notify(n *notification) {
 	}
 	d.notifyMu.Lock()
 	defer d.notifyMu.Unlock()
-	if n.seq > d.delivered { // une notification plus récente est déjà partie
+	if n.seq > d.delivered { // a more recent notification has already gone out
 		d.delivered = n.seq
 		d.cb(n.speeds)
 	}
@@ -322,7 +322,7 @@ func (d *Dispatcher) speedsLocked() map[Hash]int64 {
 	return m
 }
 
-// settleLocked fait avancer les compteurs jusqu'à now. Un temps qui recule est ignoré.
+// settleLocked advances the counters up to now. A time going backwards is ignored.
 func (d *Dispatcher) settleLocked(now time.Time) {
 	if !d.started {
 		d.started, d.last = true, now
@@ -353,14 +353,14 @@ func (d *Dispatcher) settleLocked(now time.Time) {
 		if q > uint64(math.MaxInt64-e.uploaded) { //nolint:gosec // uploaded >= 0
 			e.uploaded = math.MaxInt64
 		} else {
-			e.uploaded += int64(q) //nolint:gosec // borné par le calcul
+			e.uploaded += int64(q) //nolint:gosec // bounded by the computation
 		}
 		d.recordLocked(e, now, e.uploaded-before)
 	}
 }
 
-// advanceDownload fait avancer la progression de ns nanosecondes à dlSpeed, en
-// arithmétique entière 128 bits avec report du reste, bornée à size.
+// advanceDownload advances the progress by ns nanoseconds at dlSpeed, in
+// 128-bit integer arithmetic with remainder carry, bounded by size.
 func (e *entry) advanceDownload(ns uint64) {
 	if !e.downloading() || e.dlSpeed <= 0 {
 		return
@@ -382,9 +382,9 @@ func (e *entry) advanceDownload(ns uint64) {
 	e.dlRem = r
 }
 
-// downloadRate : vitesse (o/s) d'un torrent en téléchargement selon le nombre
-// de seeders : 0 sans seeder, sinon min + (max−min) × s/(s+4), croissante,
-// dans [min, max[. Fonction pure, sans flottant.
+// downloadRate: download speed (B/s) of a downloading torrent depending on the number
+// of seeders: 0 without seeders, otherwise min + (max−min) × s/(s+4), increasing,
+// in [min, max[. Pure function, no floating point.
 func downloadRate(seeders int, minRate, maxRate int64) int64 {
 	s := clampPeers(seeders)
 	if s == 0 || maxRate <= 0 {
@@ -396,8 +396,8 @@ func downloadRate(seeders int, minRate, maxRate int64) int64 {
 	return minRate + int64(q)       //nolint:gosec // q ≤ span
 }
 
-// recordLocked ajoute n octets à l'historique 24 h du torrent (si le ratio
-// journalier est actif).
+// recordLocked adds n bytes to the torrent's 24 h history (if the daily
+// ratio is active).
 func (d *Dispatcher) recordLocked(e *entry, now time.Time, n int64) {
 	if (d.caps.DailyRatioMax <= 0 && !d.caps.SwarmBudgetOn) || n <= 0 {
 		return
@@ -408,7 +408,7 @@ func (d *Dispatcher) recordLocked(e *entry, now time.Time, n int64) {
 	e.win.add(now, n)
 }
 
-// recalcLocked recalcule les vitesses ; renvoie une notification si elles ont changé.
+// recalcLocked recomputes the speeds; returns a notification if they changed.
 func (d *Dispatcher) recalcLocked(now time.Time) *notification {
 	hashes := make([]Hash, 0, len(d.torrents))
 	for h := range d.torrents {
@@ -434,7 +434,7 @@ func (d *Dispatcher) recalcLocked(now time.Time) *notification {
 		e := d.torrents[h]
 		w := fixedWeight(e.seeders, e.leechers)
 		if d.noiseRng != nil {
-			if noiseDt > 0 { // hashes triés : tirages déterministes
+			if noiseDt > 0 { // sorted hashes: deterministic draws
 				e.noise = stepNoise(e.noise, noiseDt, d.noiseRng)
 			}
 			w = applyNoise(w, e.noise)
@@ -460,11 +460,11 @@ func (d *Dispatcher) recalcLocked(now time.Time) *notification {
 	}
 	speeds := allocateCapped(global, weights, caps)
 
-	// Téléchargement simulé : un torrent incomplet n'uploade que le cinquième
-	// de ce qu'il recevrait. Il est plafonné à ce cinquième et l'excédent est
-	// redistribué aux autres torrents (somme conservée tant qu'un autre
-	// torrent peut le prendre ; sinon l'excédent est perdu, la vitesse globale
-	// n'étant qu'un maximum).
+	// Simulated download: an incomplete torrent only uploads a fifth
+	// of what it would receive. It is capped at that fifth and the excess is
+	// redistributed to the other torrents (sum preserved as long as another
+	// torrent can take it; otherwise the excess is lost, the global speed
+	// being only a maximum).
 	anyDl := false
 	for i, h := range hashes {
 		e := d.torrents[h]
@@ -500,10 +500,10 @@ func (d *Dispatcher) recalcLocked(now time.Time) *notification {
 	return &notification{seq: d.seq, speeds: d.speedsLocked()}
 }
 
-// rampedLocked applique la rampe de session à la vitesse s : s × écoulé / rampe
-// tant que la session a moins de d.ramp. Jamais supérieure à s. L'excédent
-// n'est pas redistribué : la vitesse globale n'est qu'un maximum et les
-// autres torrents ne doivent pas accélérer parce qu'un torrent démarre.
+// rampedLocked applies the session ramp to speed s: s × elapsed / ramp
+// while the session is younger than d.ramp. Never greater than s. The excess
+// is not redistributed: the global speed is only a maximum and the
+// other torrents must not speed up because a torrent starts.
 func (d *Dispatcher) rampedLocked(e *entry, s int64, now time.Time) int64 {
 	if d.ramp <= 0 || e.sessionStart.IsZero() {
 		return s
@@ -515,20 +515,20 @@ func (d *Dispatcher) rampedLocked(e *entry, s int64, now time.Time) int64 {
 	if el <= 0 {
 		return 0
 	}
-	// Millisecondes : s (≤ ~1e10 o/s) × ms (≤ ~1e7) reste dans un int64.
+	// Milliseconds: s (≤ ~1e10 B/s) × ms (≤ ~1e7) fits in an int64.
 	return s * el.Milliseconds() / max(d.ramp.Milliseconds(), 1)
 }
 
-// allocate répartit global (o/s) proportionnellement à weights, en entiers,
-// avec une somme exacte : si au moins un poids est > 0, la somme des vitesses
-// vaut global.
+// allocate distributes global (B/s) proportionally to weights, in integers,
+// with an exact sum: if at least one weight is > 0, the sum of the speeds
+// equals global.
 //
-// Méthode d'arrondi (plus forts restes) : part_i = floor(global × w_i / W) par
-// division 128 bits exacte, avec reste r_i (de dénominateur W commun). Il
-// manque alors k = global − Σ part_i unités, k < nombre de poids > 0 ; elles
-// sont données une à une aux k torrents de plus fort reste r_i (égalité :
-// ordre d'entrée, soit hash croissants, déterministe). Un poids nul a un
-// reste nul et ne reçoit donc jamais rien.
+// Rounding method (largest remainders): part_i = floor(global × w_i / W) by
+// exact 128-bit division, with remainder r_i (common denominator W). There
+// are then k = global − Σ part_i units missing, k < number of weights > 0; they
+// are given one by one to the k torrents with the largest remainder r_i (tie:
+// input order, i.e. increasing hashes, deterministic). A zero weight has a
+// zero remainder and therefore never receives anything.
 func allocate(global int64, weights []uint64) []int64 {
 	out := make([]int64, len(weights))
 	var total uint64
@@ -542,9 +542,9 @@ func allocate(global int64, weights []uint64) []int64 {
 	var given int64
 	for i, w := range weights {
 		hi, lo := bits.Mul64(uint64(global), w)
-		q, r := bits.Div64(hi, lo, total) // hi < total car w ≤ total
-		out[i], rems[i] = int64(q), r     //nolint:gosec // borné par le calcul
-		given += int64(q)                 //nolint:gosec // borné par le calcul
+		q, r := bits.Div64(hi, lo, total) // hi < total since w ≤ total
+		out[i], rems[i] = int64(q), r     //nolint:gosec // bounded by the computation
+		given += int64(q)                 //nolint:gosec // bounded by the computation
 	}
 	idx := make([]int, len(weights))
 	for i := range idx {

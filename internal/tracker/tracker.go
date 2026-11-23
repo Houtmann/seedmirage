@@ -1,4 +1,4 @@
-// Package tracker contient les clients de trackers (HTTP(S) ici, UDP dans udp.go).
+// Package tracker contains the tracker clients (HTTP(S) here, UDP in udp.go).
 package tracker
 
 import (
@@ -11,13 +11,13 @@ import (
 	"seedmirage/internal/torrent"
 )
 
-// Client annonce et « scrape » un tracker.
+// Client announces to and "scrapes" a tracker.
 type Client interface {
 	Announce(ctx context.Context, u *url.URL, a emulation.Announce, p emulation.AnnounceParams) (*Response, error)
 	Scrape(ctx context.Context, u *url.URL, hashes []torrent.InfoHash) (map[torrent.InfoHash]ScrapeStats, error)
 }
 
-// Response est la réponse décodée d'une annonce. Les pairs sont ignorés.
+// Response is the decoded response of an announce. Peers are ignored.
 type Response struct {
 	Interval    time.Duration
 	MinInterval time.Duration
@@ -27,19 +27,19 @@ type Response struct {
 	Warning     string
 }
 
-// ScrapeStats est l'état d'un essaim renvoyé par un scrape.
+// ScrapeStats is the state of a swarm returned by a scrape.
 type ScrapeStats struct {
 	Seeders    int
 	Leechers   int
 	Downloaded int
-	// MinRequestInterval : « min_request_interval » des flags de la réponse
-	// HTTP (le même pour toutes les entrées d'une réponse) ; 0 = non fourni.
+	// MinRequestInterval: "min_request_interval" from the flags of the
+	// HTTP response (the same for all entries of a response); 0 = not provided.
 	MinRequestInterval time.Duration
 }
 
-// FailureError est un « failure reason » renvoyé par le tracker : la réponse
-// est valide, l'erreur est applicative. Toute autre erreur est une erreur de
-// transport ou de format (réessayable avec backoff).
+// FailureError is a "failure reason" returned by the tracker: the response
+// is valid, the error is application-level. Any other error is a
+// transport or format error (retryable with backoff).
 type FailureError struct {
 	Reason string
 }
@@ -48,12 +48,12 @@ func (e *FailureError) Error() string { return "tracker failure: " + e.Reason }
 
 // Erreurs sentinelles.
 var (
-	// ErrScrapeUnsupported : l'URL d'annonce ne permet pas de déduire l'URL de scrape.
-	ErrScrapeUnsupported = errors.New("tracker: scrape non supporté pour cette URL")
-	// ErrBadResponse : réponse illisible (HTTP, compression ou bencode invalide).
-	ErrBadResponse = errors.New("tracker: réponse invalide")
-	// ErrRedirect : redirection refusée (autre hôte/schéma, trop de sauts, code inattendu).
-	ErrRedirect = errors.New("tracker: redirection refusée")
-	// ErrUnsupportedScheme : schéma d'URL non géré par ce client.
-	ErrUnsupportedScheme = errors.New("tracker: schéma non supporté")
+	// ErrScrapeUnsupported: the announce URL does not allow deriving the scrape URL.
+	ErrScrapeUnsupported = errors.New("tracker: scrape not supported for this URL")
+	// ErrBadResponse: unreadable response (invalid HTTP, compression or bencode).
+	ErrBadResponse = errors.New("tracker: invalid response")
+	// ErrRedirect: redirect refused (other host/scheme, too many hops, unexpected code).
+	ErrRedirect = errors.New("tracker: redirect refused")
+	// ErrUnsupportedScheme: URL scheme not handled by this client.
+	ErrUnsupportedScheme = errors.New("tracker: unsupported scheme")
 )

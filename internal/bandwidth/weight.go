@@ -1,28 +1,28 @@
-// Package bandwidth répartit une vitesse d'upload globale simulée entre les
-// torrents selon leur essaim, et fait avancer les compteurs `uploaded` selon
-// le temps mesuré par clock.Clock.
+// Package bandwidth distributes a simulated global upload speed among
+// torrents according to their swarm, and advances the `uploaded` counters according to
+// the time measured by clock.Clock.
 //
-// Tout le calcul des octets est entier (voir Dispatcher) : aucun flottant n'est
-// accumulé, donc aucune dérive.
+// All byte computations are integer (see Dispatcher): no floating point is
+// accumulated, hence no drift.
 package bandwidth
 
 import "math/bits"
 
-// maxPeers borne les effectifs pris en compte pour que les produits restent
-// dans 64 bits. Aucun essaim réel n'approche cette valeur.
+// maxPeers bounds the headcounts taken into account so that products stay
+// within 64 bits. No real swarm comes close to this value.
 const maxPeers = 1 << 31
 
-// weightScale est le facteur de virgule fixe du poids interne (2^20).
+// weightScale is the fixed-point factor of the internal weight (2^20).
 const weightScale = 1 << 20
 
-// Weight renvoie le poids d'un torrent dans la répartition de la vitesse
-// globale. Formule propre à seedmirage :
+// Weight returns a torrent's weight in the distribution of the global
+// speed. Formula specific to seedmirage:
 //
 //	Weight = leechers × leechers / (seeders + leechers)
 //
-// Le poids croît avec le nombre de leechers et avec leur proportion dans
-// l'essaim ; il vaut 0 sans leecher. Les seeders sont déjà corrigés de −1
-// (nous-mêmes) par l'appelant ; les valeurs négatives sont ramenées à 0.
+// The weight grows with the number of leechers and with their proportion in
+// the swarm; it is 0 without leechers. Seeders are already corrected by −1
+// (ourselves) by the caller; negative values are brought to 0.
 func Weight(seeders, leechers int) float64 {
 	s, l := clampPeers(seeders), clampPeers(leechers)
 	if l == 0 {
@@ -31,8 +31,8 @@ func Weight(seeders, leechers int) float64 {
 	return float64(l) * float64(l) / float64(s+l)
 }
 
-// fixedWeight est Weight en virgule fixe (poids × 2^20, arrondi vers le bas),
-// utilisé pour la répartition entière : exact pour les poids entiers.
+// fixedWeight is Weight in fixed point (weight × 2^20, rounded down),
+// used for the integer distribution: exact for integer weights.
 func fixedWeight(seeders, leechers int) uint64 {
 	s, l := clampPeers(seeders), clampPeers(leechers)
 	if l == 0 {

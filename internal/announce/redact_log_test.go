@@ -12,7 +12,7 @@ import (
 	"seedmirage/internal/tracker"
 )
 
-// lockedBuf : tampon sûr pour les goroutines de l'announcer.
+// lockedBuf: buffer safe for the announcer's goroutines.
 type lockedBuf struct {
 	mu sync.Mutex
 	b  bytes.Buffer
@@ -30,7 +30,7 @@ func (l *lockedBuf) String() string {
 	return l.b.String()
 }
 
-// Un échec dont le texte cite l'URL brute (chemin et query) ne laisse aucune passkey dans les logs.
+// A failure whose text quotes the raw URL (path and query) leaves no passkey in the logs.
 func TestFailureLogHasNoPasskey(t *testing.T) {
 	const secretPath, secretQuery = "PATHKEY0123456789abcdef", "QUERYKEY9876543210"
 	buf := &lockedBuf{}
@@ -43,12 +43,12 @@ func TestFailureLogHasNoPasskey(t *testing.T) {
 	h.cl.waitCalls(1)
 	h.clk.BlockUntil(1)
 	out := buf.String()
-	if !strings.Contains(out, "annonce échouée") {
-		t.Fatalf("pas de log d'échec : %q", out)
+	if !strings.Contains(out, "announce failed") {
+		t.Fatalf("no failure log: %q", out)
 	}
 	for _, secret := range []string{secretPath, secretQuery} {
 		if strings.Contains(out, secret) {
-			t.Errorf("secret %q présent dans les logs : %s", secret, out)
+			t.Errorf("secret %q present in the logs: %s", secret, out)
 		}
 	}
 }

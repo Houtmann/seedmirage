@@ -1,29 +1,30 @@
-// Package engine orchestre le seed : bibliothèque de torrents, announcers,
-// dispatcher de bande passante, rotation et configuration à chaud.
+// Package engine orchestrates seeding: torrent library, announcers,
+// bandwidth dispatcher, rotation and hot configuration.
 //
-// Propriété et verrous
+// Ownership and locks
 //
-//   - L'engine est l'unique propriétaire de l'état (announcers actifs,
-//     émulateur, configuration, dispatcher). Les autres paquets le lisent par
-//     Snapshot ou le pilotent par ApplyConfig / Start / Stop.
-//   - opMu sérialise les opérations qui changent le cycle de vie des torrents
-//     (démarrage, arrêt, rotation, ApplyConfig, Stop). Il peut être tenu
-//     pendant l'attente d'un « stopped » (jusqu'à 10 s) : rien d'autre ne le
-//     prend que ces opérations.
-//   - mu protège les champs lus par Snapshot et par les rappels des announcers.
-//     Il n'est tenu que sur des sections courtes : jamais pendant un appel à un
-//     Announcer, au dispatcher ou à la bibliothèque. Les rappels des announcers
-//     (Emit) ne prennent que mu : ils ne peuvent donc jamais être bloqués par une
-//     opération en cours, et inversement.
-//   - Goroutines : la boucle de contrôle et Dispatcher.Run appartiennent à
-//     l'engine (wg), arrêtées par Stop (annulation du contexte puis attente).
-//     Chaque announcer est arrêté — et attendu — par Announcer.Stop.
+//   - The engine is the sole owner of the state (active announcers,
+//     emulator, configuration, dispatcher). Other packages read it through
+//     Snapshot or drive it through ApplyConfig / Start / Stop.
+//   - opMu serializes the operations that change torrent lifecycle
+//     (start, stop, rotation, ApplyConfig, Stop). It may be held
+//     while waiting for a "stopped" (up to 10 s): nothing else
+//     takes it than these operations.
+//   - mu protects the fields read by Snapshot and by the announcer callbacks.
+//     It is only held for short sections: never during a call to an
+//     Announcer, the dispatcher or the library. Announcer callbacks
+//     (Emit) only take mu: they can therefore never be blocked by an
+//     ongoing operation, and vice versa.
+//   - Goroutines: the control loop and Dispatcher.Run belong to
+//     the engine (wg), stopped by Stop (context cancellation then wait).
+//     Each announcer is stopped, and waited for, by Announcer.Stop.
 //
-// Invariants : 4 — tout torrent démarré reçoit un « stopped »
-// (Announcer.Stop) à l'arrêt, à la suppression, à l'archivage et au
-// changement de profil, dans la limite de 10 s sur l'horloge injectée, au plus
-// 8 en parallèle. 1 à 3 sont tenus par l'announcer et le dispatcher ; l'engine
-// ne réinitialise le compteur d'un torrent qu'au début d'une nouvelle session.
+// Invariants: every started torrent receives a "stopped"
+// (Announcer.Stop) on shutdown, deletion, archiving and
+// profile change, within 10 s on the injected clock, at most 8 in parallel.
+// The others (uploaded never decreasing, announce spacing, no upload without
+// leechers) are upheld by the announcer and the dispatcher; the engine only
+// resets a torrent's counter at the start of a new session.
 package engine
 
 import (
@@ -57,20 +58,20 @@ import (
 	"seedmirage/internal/tracker"
 )
 
-// Valeurs par défaut.
+// Default values.
 const (
-	// DefaultPollInterval : période de scan de torrents/.
+	// DefaultPollInterval: scan period of torrents/.
 	DefaultPollInterval = 5 * time.Second
-	// DefaultStopTimeout : délai global accordé aux « stopped » (invariant 4).
+	// DefaultStopTimeout: global deadline granted to the "stopped" events.
 	DefaultStopTimeout = 10 * time.Second
-	// housekeepingTick : période de la boucle de contrôle (ratio, scan).
+	// housekeepingTick: period of the control loop (ratio, scan).
 	housekeepingTick = time.Second
-	// FlushInterval : période d'écriture de state.json (et flush final à l'arrêt).
+	// FlushInterval: write period of state.json (and final flush on shutdown).
 	FlushInterval = 60 * time.Second
 	bytesPerKiB   = 1024
 )
 
-// Raisons d'archivage (Detail de torrent.archived).
+// Archiving reasons (Detail of torrent.archived).
 const (
 	ReasonRatio       = "ratio"
 	ReasonIdle        = "idle-swarm"
@@ -78,64 +79,64 @@ const (
 	ReasonStartFailed = "start-failed"
 )
 
-// Erreurs sentinelles.
+// Sentinel errors.
 var (
-	// ErrRunning : Start appelé sur un engine déjà démarré.
-	ErrRunning = errors.New("engine: déjà démarré")
-	// ErrBadProfileName : nom de profil contenant un séparateur.
-	ErrBadProfileName = errors.New("engine: nom de profil invalide")
+	// ErrRunning: Start called on an already started engine.
+	ErrRunning = errors.New("engine: already started")
+	// ErrBadProfileName: profile name containing a separator.
+	ErrBadProfileName = errors.New("engine: invalid profile name")
 )
 
-// Options configure un Engine.
+// Options configures an Engine.
 type Options struct {
 	Config                              config.Config
 	TorrentsDir, ArchiveDir, ClientsDir string
-	// StatePath : state.json (totaux cumulés, historique, archives). Vide :
-	// état en mémoire seulement, jamais écrit.
+	// StatePath: state.json (cumulative totals, history, archives). Empty:
+	// in-memory state only, never written.
 	StatePath string
 
 	Clock clock.Clock
-	// Bus : défaut, un nouveau bus (accessible par Bus()).
+	// Bus: default, a new bus (accessible through Bus()).
 	Bus *events.Bus
-	// Rand : source de graines de l'engine ; défaut, graine cryptographique.
+	// Rand: source of engine seeds; default, cryptographic seed.
 	Rand *mrand.Rand
-	// Selector : défaut, selon config.Selection (à chaud) : SwarmSelector ou RandomSelector.
+	// Selector: default, according to config.Selection (hot): SwarmSelector or RandomSelector.
 	Selector Selector
-	// Mux : clients de trackers ; défaut tracker.NewMux().
+	// Mux: tracker clients; default tracker.NewMux().
 	Mux *tracker.Mux
-	// LoadProfile charge un profil par son nom ; défaut clients/<nom>.json puis profil embarqué.
+	// LoadProfile loads a profile by name; default clients/<name>.json then embedded profile.
 	LoadProfile  func(name string) (*emulation.Profile, error)
 	PollInterval time.Duration
 	StopTimeout  time.Duration
 	Logger       *slog.Logger
-	// ReleaseChecker : vérification des nouvelles versions de clients (page
-	// profils, à la demande) ; défaut releases.New (réseau). Injectable en test.
+	// ReleaseChecker: check for new client versions (profiles
+	// page, on demand); default releases.New (network). Injectable in tests.
 	ReleaseChecker ReleaseChecker
 }
 
-// seed est un torrent démarré.
+// seed is a started torrent.
 type seed struct {
 	t       *torrent.Torrent
 	ann     *announce.Announcer
 	order   uint64
 	started time.Time
-	// lastUp : part de l'upload de session déjà versée au store (lu par
-	// Snapshot, modifié sous opMu uniquement).
+	// lastUp: share of the session upload already credited to the store (read by
+	// Snapshot, modified under opMu only).
 	lastUp atomic.Int64
-	// idleSince : instant (UnixNano de l'horloge injectée) de la première
-	// annonce réussie sans leecher de la série en cours ; 0 = des leechers ou pas d'annonce.
+	// idleSince: instant (UnixNano of the injected clock) of the first
+	// successful announce without leechers of the current series; 0 = leechers or no announce.
 	idleSince atomic.Int64
-	failed    atomic.Bool // TooManyFailures reçu
-	sent      atomic.Bool // un « stopped » a été envoyé au tracker
-	// dl : le torrent a démarré incomplet (téléchargement simulé).
-	// lastDown : part du téléchargement de session déjà versée au store (opMu).
-	// completeNotified : l'announcer a reçu NotifyCompleted (opMu).
+	failed    atomic.Bool // TooManyFailures received
+	sent      atomic.Bool // a "stopped" was sent to the tracker
+	// dl: the torrent started incomplete (simulated download).
+	// lastDown: share of the session download already credited to the store (opMu).
+	// completeNotified: the announcer received NotifyCompleted (opMu).
 	dl               bool
 	lastDown         int64
 	completeNotified bool
 }
 
-// Engine est le moteur de seed.
+// Engine is the seeding engine.
 type Engine struct {
 	clk  clock.Clock
 	log  *slog.Logger
@@ -144,40 +145,40 @@ type Engine struct {
 	disp *bandwidth.Dispatcher
 	st   *store.Store
 	mux  *tracker.Mux
-	sel  Selector // imposé par Options.Selector ; nil : selon Config.Selection
-	// randSel et swarmSel : sélecteurs par défaut (utilisés sous opMu seulement).
+	sel  Selector // imposed by Options.Selector; nil: according to Config.Selection
+	// randSel and swarmSel: default selectors (used under opMu only).
 	randSel  RandomSelector
 	swarmSel SwarmSelector
-	// cache : essaim connu des torrents (scrape des torrents en attente,
-	// annonces des actifs), lu sans blocage par le SwarmSelector.
+	// cache: known swarm of torrents (scrape of pending torrents,
+	// announces of active ones), read without blocking by the SwarmSelector.
 	cache *SwarmCache
 	load  func(string) (*emulation.Profile, error)
 	relMu sync.Mutex
-	rel   ReleaseChecker  // nil : créé à la première vérification
+	rel   ReleaseChecker  // nil: created at the first check
 	upd   UpdateSource    // state of the release check (mu); nil: none
 	inst  UpdateInstaller // installer of new releases (mu); nil: none
 	// lastStarted: last time a torrent was started (mu), for the automatic update.
 	lastStarted time.Time
 
-	clientsDir string // dossier clients/ (liste des profils proposés par l'UI)
+	clientsDir string // clients/ directory (list of profiles offered by the UI)
 
 	poll, stopTimeout time.Duration
 
-	// lifeMu sérialise Start et Stop.
+	// lifeMu serializes Start and Stop.
 	lifeMu sync.Mutex
-	// opMu : voir la documentation du paquet. Protège aussi rng, lastScan, annCtx.
+	// opMu: see the package documentation. Also protects rng, lastScan, annCtx.
 	opMu     sync.Mutex
 	rng      *mrand.Rand
 	lastScan time.Time
-	// lastIdleRotation : dernière rotation pour inactivité (opMu).
+	// lastIdleRotation: last rotation for inactivity (opMu).
 	lastIdleRotation time.Time
 	// pending: torrents picked but whose start is delayed by startSpread
 	// (opMu). They occupy a slot and are launched by launchDue.
 	pending map[torrent.InfoHash]time.Time
 	annCtx  context.Context
 	annStop context.CancelFunc
-	// lastFlush : dernier flush de state.json ; touché par Start puis par la
-	// seule boucle de contrôle (jamais en parallèle).
+	// lastFlush: last flush of state.json; touched by Start then by the
+	// control loop only (never in parallel).
 	lastFlush time.Time
 
 	mu      sync.Mutex
@@ -188,10 +189,10 @@ type Engine struct {
 	cancel  context.CancelFunc
 	seeds   map[torrent.InfoHash]*seed
 	seq     uint64
-	// hist : dernières annonces et état des trackers par torrent (detail.go).
+	// hist: latest announces and per-torrent tracker state (detail.go).
 	hist map[torrent.InfoHash]*history
 
-	// statMu : anneau de vitesse et compteurs par tracker (stats.go), verrou feuille.
+	// statMu: speed ring and per-tracker counters (stats.go), leaf lock.
 	statMu sync.Mutex
 	speeds speedRing
 	trk    map[string]*trackerCount
@@ -200,14 +201,14 @@ type Engine struct {
 	wg   sync.WaitGroup
 }
 
-// New construit un engine arrêté : valide la configuration, charge le profil,
-// prépare la bibliothèque et le dispatcher. Rien n'est lu ni envoyé avant Start.
+// New builds a stopped engine: validates the configuration, loads the profile,
+// prepares the library and the dispatcher. Nothing is read or sent before Start.
 func New(opts Options) (*Engine, error) {
 	if err := opts.Config.Validate(); err != nil {
 		return nil, err
 	}
 	if opts.TorrentsDir == "" || opts.ArchiveDir == "" {
-		return nil, errors.New("engine: dossiers torrents et archives obligatoires")
+		return nil, errors.New("engine: torrents and archive directories are required")
 	}
 	e := &Engine{
 		clk: opts.Clock, log: opts.Logger, bus: opts.Bus, mux: opts.Mux, sel: opts.Selector,
@@ -245,9 +246,9 @@ func New(opts Options) (*Engine, error) {
 	if e.rng == nil {
 		var seedBytes [16]byte
 		if _, err := rand.Read(seedBytes[:]); err != nil {
-			return nil, fmt.Errorf("engine: graine aléatoire: %w", err)
+			return nil, fmt.Errorf("engine: random seed: %w", err)
 		}
-		e.rng = mrand.New(mrand.NewPCG(binary.LittleEndian.Uint64(seedBytes[:8]), binary.LittleEndian.Uint64(seedBytes[8:]))) //nolint:gosec // jitter et sélection, pas un secret
+		e.rng = mrand.New(mrand.NewPCG(binary.LittleEndian.Uint64(seedBytes[:8]), binary.LittleEndian.Uint64(seedBytes[8:]))) //nolint:gosec // jitter and selection, not a secret
 	}
 	e.cache = NewSwarmCache(e.clk)
 	e.randSel = RandomSelector{Rand: e.newRand()}
@@ -286,13 +287,13 @@ func New(opts Options) (*Engine, error) {
 	return e, nil
 }
 
-// Bus renvoie le bus d'événements.
+// Bus returns the event bus.
 func (e *Engine) Bus() *events.Bus { return e.bus }
 
-// Library renvoie la bibliothèque (pour l'ajout de .torrent par l'UI).
+// Library returns the library (for adding .torrent files from the UI).
 func (e *Engine) Library() *library.Library { return e.lib }
 
-// Running indique si l'engine est démarré.
+// Running reports whether the engine is started.
 func (e *Engine) Running() bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -300,7 +301,7 @@ func (e *Engine) Running() bool {
 }
 
 func (e *Engine) newRand() *mrand.Rand {
-	return mrand.New(mrand.NewPCG(e.rng.Uint64(), e.rng.Uint64())) //nolint:gosec // jitter et sélection, pas un secret
+	return mrand.New(mrand.NewPCG(e.rng.Uint64(), e.rng.Uint64())) //nolint:gosec // jitter and selection, not a secret
 }
 
 func parseIP(s string) (netip.Addr, error) {
@@ -309,12 +310,12 @@ func parseIP(s string) (netip.Addr, error) {
 	}
 	ip, err := netip.ParseAddr(strings.TrimSpace(s))
 	if err != nil {
-		return netip.Addr{}, fmt.Errorf("engine: announceIP %q invalide: %w", s, err)
+		return netip.Addr{}, fmt.Errorf("engine: announceIP %q invalid: %w", s, err)
 	}
 	return ip, nil
 }
 
-// fileProfileLoader lit clients/<nom>.json, puis se replie sur le profil embarqué.
+// fileProfileLoader reads clients/<name>.json, then falls back to the embedded profile.
 func fileProfileLoader(dir string) func(string) (*emulation.Profile, error) {
 	return func(name string) (*emulation.Profile, error) {
 		name = strings.TrimSuffix(name, ".json")
@@ -322,33 +323,33 @@ func fileProfileLoader(dir string) func(string) (*emulation.Profile, error) {
 			return nil, fmt.Errorf("%w: %q", ErrBadProfileName, name)
 		}
 		if dir != "" {
-			data, err := os.ReadFile(filepath.Join(dir, name+".json")) //nolint:gosec // nom nettoyé ci-dessus
+			data, err := os.ReadFile(filepath.Join(dir, name+".json")) //nolint:gosec // name cleaned above
 			if err == nil {
 				return emulation.Parse(data)
 			}
 			if !errors.Is(err, fs.ErrNotExist) {
-				return nil, fmt.Errorf("engine: profil %s: %w", name, err)
+				return nil, fmt.Errorf("engine: profile %s: %w", name, err)
 			}
 		}
 		return emulation.LoadEmbedded(name)
 	}
 }
 
-// newEmulator charge le profil name. Appelé avec opMu tenu (ou depuis New).
+// newEmulator loads the profile name. Called with opMu held (or from New).
 func (e *Engine) newEmulator(name string) (*emulation.Emulator, error) {
 	p, err := e.load(name)
 	if err != nil {
-		return nil, fmt.Errorf("engine: profil %q: %w", name, err)
+		return nil, fmt.Errorf("engine: profile %q: %w", name, err)
 	}
 	emu, err := emulation.New(p, e.clk, e.newRand(), emulation.Options{})
 	if err != nil {
-		return nil, fmt.Errorf("engine: profil %q: %w", name, err)
+		return nil, fmt.Errorf("engine: profile %q: %w", name, err)
 	}
 	return emu, nil
 }
 
-// newModel construit le modèle de vitesse de cfg (vitesses en kio/s dans la configuration).
-// Planning horaire activé : le modèle est enveloppé dans un ScheduledModel.
+// newModel builds the speed model of cfg (speeds in KiB/s in the configuration).
+// Hourly schedule enabled: the model is wrapped in a ScheduledModel.
 func (e *Engine) newModel(cfg config.Config) (bandwidth.SpeedModel, error) {
 	lo, hi := int64(cfg.UploadRateMin)*bytesPerKiB, int64(cfg.UploadRateMax)*bytesPerKiB
 	var (
@@ -365,19 +366,19 @@ func (e *Engine) newModel(cfg config.Config) (bandwidth.SpeedModel, error) {
 	}
 	loc, err := cfg.Schedule.Location()
 	if err != nil {
-		return nil, fmt.Errorf("engine: planning: %w", err)
+		return nil, fmt.Errorf("engine: schedule: %w", err)
 	}
 	return bandwidth.NewScheduledModel(model, cfg.Schedule.Hourly, loc)
 }
 
-// scheduleModelChanged : le planning change la courbe de vitesse (les pauses,
-// elles, sont évaluées à chaque tick et ne demandent pas de nouveau modèle).
+// scheduleModelChanged: the schedule changes the speed curve (pauses,
+// for their part, are evaluated on every tick and do not require a new model).
 func scheduleModelChanged(a, b config.Schedule) bool {
 	return a.Enabled != b.Enabled || a.Timezone != b.Timezone || a.Hourly != b.Hourly
 }
 
-// pausedNow : pause planifiée en cours (jusqu'à quand), selon la configuration
-// courante et l'horloge injectée.
+// pausedNow: scheduled pause in progress (until when), according to the current
+// configuration and the injected clock.
 func (e *Engine) pausedNow() (time.Time, bool) {
 	e.mu.Lock()
 	sch := e.cfg.Schedule
@@ -385,7 +386,7 @@ func (e *Engine) pausedNow() (time.Time, bool) {
 	return sch.PausedAt(e.clk.Now())
 }
 
-// capsOf convertit les plafonds de la configuration (kio/s) en octets/s.
+// capsOf converts the configuration caps (KiB/s) into bytes/s.
 func capsOf(cfg config.Config) bandwidth.Caps {
 	return bandwidth.Caps{
 		PerLeecherMax: int64(cfg.Caps.PerLeecherMax) * bytesPerKiB,
@@ -397,7 +398,7 @@ func capsOf(cfg config.Config) bandwidth.Caps {
 	}
 }
 
-// downloadRatesOf convertit les bornes de téléchargement simulé (kio/s) en octets/s.
+// downloadRatesOf converts the simulated download bounds (KiB/s) into bytes/s.
 func downloadRatesOf(cfg config.Config) (minRate, maxRate int64) {
 	return int64(cfg.MinDownloadRate) * bytesPerKiB, int64(cfg.MaxDownloadRate) * bytesPerKiB
 }
@@ -413,7 +414,7 @@ func (e *Engine) nudge() {
 	}
 }
 
-// onSpeeds est le rappel du dispatcher (hors de son verrou) : ne fait que publier.
+// onSpeeds is the dispatcher callback (outside its lock): only publishes.
 func (e *Engine) onSpeeds(m map[bandwidth.Hash]int64) {
 	var total int64
 	for _, v := range m {
@@ -423,9 +424,9 @@ func (e *Engine) onSpeeds(m map[bandwidth.Hash]int64) {
 	e.publish(events.SpeedChanged, "", "", "", total)
 }
 
-// Start démarre l'engine : scan initial, démarrage des torrents (jusqu'à
-// maxActiveTorrents), boucle de contrôle et dispatcher. Annuler ctx arrête les
-// goroutines de l'engine mais n'envoie aucun « stopped » : l'arrêt propre est Stop.
+// Start starts the engine: initial scan, start of torrents (up to
+// maxActiveTorrents), control loop and dispatcher. Canceling ctx stops the
+// engine goroutines but sends no "stopped": the clean shutdown is Stop.
 func (e *Engine) Start(ctx context.Context) error {
 	e.lifeMu.Lock()
 	defer e.lifeMu.Unlock()
@@ -439,7 +440,7 @@ func (e *Engine) Start(ctx context.Context) error {
 	}
 	e.mu.Unlock()
 
-	if _, err := e.lib.Scan(); err != nil { // état initial : tous les torrents sont candidats
+	if _, err := e.lib.Scan(); err != nil { // initial state: all torrents are candidates
 		return err
 	}
 	loopCtx, cancel := context.WithCancel(ctx)
@@ -454,7 +455,7 @@ func (e *Engine) Start(ctx context.Context) error {
 
 	e.fill()
 
-	tk := e.clk.NewTicker(housekeepingTick) // créé ici : un Advance juste après Start n'est pas perdu
+	tk := e.clk.NewTicker(housekeepingTick) // created here: an Advance right after Start is not lost
 	stk := e.clk.NewTicker(scrapeTick)
 	e.wg.Add(3)
 	go func() {
@@ -472,10 +473,10 @@ func (e *Engine) Start(ctx context.Context) error {
 	return nil
 }
 
-// Stop arrête l'engine : la boucle de contrôle, puis un « stopped » pour chaque
-// torrent démarré, en parallèle (8 au plus), dans un délai global de 10 s sur
-// l'horloge injectée. Un tracker muet ne bloque donc jamais au-delà ; l'erreur
-// renvoyée l'indique (ErrStopTimeout). Sans effet si l'engine n'est pas démarré.
+// Stop stops the engine: the control loop, then a "stopped" for each
+// started torrent, in parallel (8 at most), within a global 10 s deadline on
+// the injected clock. A mute tracker therefore never blocks beyond that; the returned
+// error says so (ErrStopTimeout). No effect if the engine is not started.
 func (e *Engine) Stop(ctx context.Context) error {
 	e.lifeMu.Lock()
 	defer e.lifeMu.Unlock()
@@ -489,16 +490,16 @@ func (e *Engine) Stop(ctx context.Context) error {
 	e.mu.Unlock()
 
 	cancel()
-	e.wg.Wait() // la boucle termine l'opération en cours puis sort
+	e.wg.Wait() // the loop finishes the current operation then exits
 
 	e.opMu.Lock()
 	defer e.opMu.Unlock()
 	clear(e.pending)
 	err := e.retire(ctx, e.dropsFor(e.allSeeds(), ""))
 	e.annStop()
-	// Flush final, après les « stopped » (retire a déjà versé les compteurs).
+	// Final flush, after the "stopped" events (retire already credited the counters).
 	if ferr := e.st.Flush(); ferr != nil {
-		e.log.Warn("écriture de state.json échouée", "err", ferr)
+		e.log.Warn("state.json write failed", "err", ferr)
 		err = errors.Join(err, ferr)
 	}
 	return err
@@ -518,12 +519,12 @@ func (e *Engine) loop(ctx context.Context, tk clock.Ticker) {
 	}
 }
 
-// opContext est le contexte parent des arrêts lancés par la boucle : détaché
-// de l'annulation (un Stop concurrent n'interrompt pas un « stopped » en cours).
+// opContext is the parent context of stops launched by the loop: detached
+// from cancellation (a concurrent Stop does not interrupt a "stopped" in progress).
 func opContext(ctx context.Context) context.Context { return context.WithoutCancel(ctx) }
 
-// tick : scan périodique de torrents/, règles de rotation, puis flush de
-// state.json s'il est dû (hors opMu et hors mu : le disque ne bloque rien).
+// tick: periodic scan of torrents/, rotation rules, then flush of
+// state.json if due (outside opMu and mu: the disk blocks nothing).
 func (e *Engine) tick(ctx context.Context) {
 	e.tickLocked(ctx)
 	e.maybeFlush()
@@ -549,10 +550,10 @@ func (e *Engine) tickLocked(ctx context.Context) {
 	e.rotate(parent)
 }
 
-// pause applique la pause planifiée : à l'entrée, arrêt propre de tous les
-// torrents (« stopped », sans archivage) ; tant qu'elle dure, rien ne démarre
-// (fill). À la sortie, le tick suivant reprend par un nouveau « started ».
-// Renvoie true si une pause est en cours. opMu tenu.
+// pause applies the scheduled pause: on entry, clean stop of all
+// torrents ("stopped", without archiving); while it lasts, nothing starts
+// (fill). On exit, the next tick resumes with a new "started".
+// Returns true if a pause is in progress. opMu held.
 func (e *Engine) pause(parent context.Context) bool {
 	until, paused := e.pausedNow()
 	if !paused {
@@ -562,14 +563,14 @@ func (e *Engine) pause(parent context.Context) bool {
 	if len(seeds) == 0 {
 		return true
 	}
-	e.log.Info("pause planifiée : arrêt des torrents", "until", until)
+	e.log.Info("scheduled pause: stopping torrents", "until", until)
 	if err := e.retire(parent, e.dropsFor(seeds, "")); err != nil {
-		e.log.Warn("pause: arrêt", "err", err)
+		e.log.Warn("pause: stop", "err", err)
 	}
 	return true
 }
 
-// maybeFlush écrit state.json toutes les FlushInterval (horloge injectée).
+// maybeFlush writes state.json every FlushInterval (injected clock).
 func (e *Engine) maybeFlush() {
 	now := e.clk.Now()
 	if now.Sub(e.lastFlush) < FlushInterval {
@@ -577,14 +578,14 @@ func (e *Engine) maybeFlush() {
 	}
 	e.lastFlush = now
 	if err := e.st.Flush(); err != nil {
-		e.log.Warn("écriture de state.json échouée", "err", err)
+		e.log.Warn("state.json write failed", "err", err)
 	}
 }
 
-// collectSeed verse au store l'upload de session accru depuis le dernier
-// versement. Invariant 1 : ne lit que les compteurs, ne les modifie pas.
-// opMu tenu (les versements sont ainsi sérialisés) ; à appeler avant
-// Unregister, qui efface les compteurs.
+// collectSeed credits to the store the session upload grown since the last
+// credit. Only reads the counters, never modifies them (uploaded never decreases).
+// opMu held (credits are thus serialized); call before
+// Unregister, which erases the counters.
 func (e *Engine) collectSeed(s *seed) {
 	st := e.disp.Stats(bandwidth.Hash(s.t.InfoHash))
 	cur := st.Uploaded
@@ -597,32 +598,32 @@ func (e *Engine) collectSeed(s *seed) {
 	}
 }
 
-// collectDownload verse au store le téléchargement simulé de session et la
-// progression (size − left), puis, à la première observation de left = 0,
-// demande l'unique `completed` à l'announcer (non bloquant). opMu tenu.
+// collectDownload credits to the store the simulated session download and the
+// progress (size - left), then, at the first observation of left = 0,
+// asks the announcer for the single `completed` (non-blocking). opMu held.
 func (e *Engine) collectDownload(s *seed, st bandwidth.SeedStats) {
 	e.st.AddDownload(s.t.InfoHash.Hex(), st.Downloaded-s.lastDown, s.t.Size-st.Left, e.clk.Now())
 	s.lastDown = max(st.Downloaded, s.lastDown)
 	if st.Left == 0 && !s.completeNotified {
 		s.completeNotified = true
 		s.ann.NotifyCompleted()
-		e.log.Info("téléchargement simulé terminé", "torrent", s.t.InfoHash.Hex())
+		e.log.Info("simulated download finished", "torrent", s.t.InfoHash.Hex())
 	}
 }
 
-// collect verse l'upload de tous les torrents actifs. opMu tenu.
+// collect credits the upload of all active torrents. opMu held.
 func (e *Engine) collect() {
 	for _, s := range e.allSeeds() {
 		e.collectSeed(s)
 	}
 }
 
-// totalUploaded : upload cumulé du torrent (store + part de session pas encore versée).
+// totalUploaded: cumulative upload of the torrent (store + session share not yet credited).
 func (e *Engine) totalUploaded(s *seed, sessionUploaded int64) int64 {
 	return e.st.Torrent(s.t.InfoHash.Hex()).UploadedTotal + max(sessionUploaded-s.lastUp.Load(), 0)
 }
 
-// archive déplace le torrent vers archived/ et le consigne dans le store.
+// archive moves the torrent to archived/ and records it in the store.
 func (e *Engine) archive(t *torrent.Torrent, reason string) error {
 	if _, err := e.lib.Archive(t.InfoHash, reason); err != nil {
 		return err
@@ -631,11 +632,11 @@ func (e *Engine) archive(t *torrent.Torrent, reason string) error {
 	return nil
 }
 
-// scan applique les changements de torrents/ : un fichier disparu arrête son torrent.
+// scan applies the changes of torrents/: a disappeared file stops its torrent.
 func (e *Engine) scan(parent context.Context) {
 	ch, err := e.lib.Scan()
 	if err != nil {
-		e.log.Warn("scan de torrents/ échoué", "err", err)
+		e.log.Warn("torrents/ scan failed", "err", err)
 		return
 	}
 	var drops []drop
@@ -648,12 +649,12 @@ func (e *Engine) scan(parent context.Context) {
 		}
 	}
 	if err := e.retire(parent, drops); err != nil {
-		e.log.Warn("arrêt de torrents supprimés", "err", err)
+		e.log.Warn("stopping deleted torrents", "err", err)
 	}
 	e.fill()
 }
 
-// rotate applique les règles de rotation puis remplit les places libres.
+// rotate applies the rotation rules then fills the free slots.
 func (e *Engine) rotate(parent context.Context) {
 	e.mu.Lock()
 	cfg := e.cfg
@@ -667,13 +668,13 @@ func (e *Engine) rotate(parent context.Context) {
 		}
 	}
 	if err := e.retire(parent, drops); err != nil {
-		e.log.Warn("rotation: arrêt", "err", err)
+		e.log.Warn("rotation: stop", "err", err)
 	}
 	e.rotateIdle(parent, cfg, e.liveSeeds(seeds))
 	e.fill()
 }
 
-// liveSeeds : les torrents de seeds encore actifs (ceux que retire n'a pas ôtés).
+// liveSeeds: the torrents of seeds still active (those retire did not remove).
 func (e *Engine) liveSeeds(seeds []*seed) []*seed {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -686,8 +687,8 @@ func (e *Engine) liveSeeds(seeds []*seed) []*seed {
 	return out
 }
 
-// retireReason dit si le torrent doit être archivé : abandon sur échecs, ratio
-// atteint (session ou cumulé selon ratioScope), ou essaim sans leecher (sauf keepIdleTorrents).
+// retireReason says whether the torrent must be archived: abandoned after failures, ratio
+// reached (session or cumulative according to ratioScope), or swarm without leechers (except keepIdleTorrents).
 func (e *Engine) retireReason(cfg config.Config, s *seed) string {
 	st := s.ann.Snapshot()
 	ratioBytes := e.disp.Stats(bandwidth.Hash(s.t.InfoHash)).Uploaded
@@ -713,12 +714,12 @@ func (e *Engine) tooYoung(cfg config.Config, s *seed, st announce.State) bool {
 	return minRun > 0 && st.Announced && st.Leechers > 0 && e.clk.Now().Sub(s.started) < minRun
 }
 
-// downloading : le torrent est encore en téléchargement simulé (left > 0).
+// downloading: the torrent is still in simulated download (left > 0).
 func (e *Engine) downloading(s *seed) bool {
 	return s.dl && e.disp.Stats(bandwidth.Hash(s.t.InfoHash)).Left > 0
 }
 
-// drop désigne un torrent à arrêter ; reason non vide : archivage sous ce motif.
+// drop designates a torrent to stop; non-empty reason: archive under that reason.
 type drop struct {
 	s      *seed
 	reason string
@@ -732,9 +733,9 @@ func (e *Engine) dropsFor(seeds []*seed, reason string) []drop {
 	return out
 }
 
-// retire envoie « stopped » à tous les torrents de drops (en parallèle, 8 au
-// plus, 10 s au total), puis les oublie (dispatcher, émulateur) et archive ceux
-// qui ont un motif. opMu tenu.
+// retire sends "stopped" to all torrents of drops (in parallel, 8 at
+// most, 10 s in total), then forgets them (dispatcher, emulator) and archives those
+// that have a reason. opMu held.
 func (e *Engine) retire(parent context.Context, drops []drop) error {
 	if len(drops) == 0 {
 		return nil
@@ -742,7 +743,7 @@ func (e *Engine) retire(parent context.Context, drops []drop) error {
 	ctx, release := timeoutContext(parent, e.clk, e.stopTimeout)
 	items := make([]stopper, len(drops))
 	for i, d := range drops {
-		// Pas de nouvelle part de bande passante pendant l'arrêt.
+		// No new bandwidth share during the shutdown.
 		e.disp.UpdatePeers(bandwidth.Hash(d.s.t.InfoHash), 0, 0)
 		items[i] = d.s.ann
 	}
@@ -777,7 +778,7 @@ func (e *Engine) retire(parent context.Context, drops []drop) error {
 		e.publish(events.SeedStopped, h.Hex(), "", errText(errs[i]), sent)
 		if d.reason != "" {
 			if err := e.archive(d.s.t, d.reason); err != nil {
-				e.log.Warn("archivage échoué", "torrent", h.Hex(), "err", err)
+				e.log.Warn("archiving failed", "torrent", h.Hex(), "err", err)
 				all = append(all, err)
 			}
 		}
@@ -785,8 +786,8 @@ func (e *Engine) retire(parent context.Context, drops []drop) error {
 	return errors.Join(all...)
 }
 
-// fill démarre des torrents jusqu'à maxActiveTorrents (rien pendant une pause
-// planifiée). opMu tenu.
+// fill starts torrents up to maxActiveTorrents (nothing during a scheduled
+// pause). opMu held.
 func (e *Engine) fill() {
 	if _, paused := e.pausedNow(); paused {
 		return
@@ -887,25 +888,25 @@ func (e *Engine) launchDue() {
 	}
 }
 
-// launch démarre t, ou l'archive si son ratio cumulé est déjà atteint ou si
-// le démarrage échoue. opMu tenu.
+// launch starts t, or archives it if its cumulative ratio is already reached or if
+// the start fails. opMu held.
 func (e *Engine) launch(t *torrent.Torrent) {
 	if e.ratioReached(t) {
-		// Ratio cumulé déjà atteint avant de démarrer : pas de « started » inutile.
+		// Cumulative ratio already reached before starting: no useless "started".
 		if aerr := e.archive(t, ReasonRatio); aerr != nil {
-			e.log.Warn("archivage échoué", "torrent", t.InfoHash.Hex(), "err", aerr)
+			e.log.Warn("archiving failed", "torrent", t.InfoHash.Hex(), "err", aerr)
 		}
 		return
 	}
 	if err := e.startSeed(t); err != nil {
-		e.log.Warn("démarrage impossible, torrent archivé", "torrent", t.InfoHash.Hex(), "err", err)
+		e.log.Warn("start impossible, torrent archived", "torrent", t.InfoHash.Hex(), "err", err)
 		if aerr := e.archive(t, ReasonStartFailed); aerr != nil {
-			e.log.Warn("archivage échoué", "torrent", t.InfoHash.Hex(), "err", aerr)
+			e.log.Warn("archiving failed", "torrent", t.InfoHash.Hex(), "err", aerr)
 		}
 	}
 }
 
-// ratioReached : ratioScope=total et le cumul persisté atteint déjà la cible.
+// ratioReached: ratioScope=total and the persisted total already reaches the target.
 func (e *Engine) ratioReached(t *torrent.Torrent) bool {
 	e.mu.Lock()
 	cfg := e.cfg
@@ -914,7 +915,7 @@ func (e *Engine) ratioReached(t *torrent.Torrent) bool {
 		float64(e.st.Torrent(t.InfoHash.Hex()).UploadedTotal) >= cfg.RatioTarget*float64(t.Size)
 }
 
-// statsSource alimente un announcer avec les compteurs du dispatcher (une instance par torrent).
+// statsSource feeds an announcer with the dispatcher counters (one instance per torrent).
 type statsSource struct {
 	d *bandwidth.Dispatcher
 	h bandwidth.Hash
@@ -925,7 +926,7 @@ func (s statsSource) Stats() announce.Stats {
 	return announce.Stats{Uploaded: st.Uploaded, Downloaded: st.Downloaded, Left: st.Left}
 }
 
-// startSeed crée et démarre l'announcer de t. opMu tenu.
+// startSeed creates and starts the announcer of t. opMu held.
 func (e *Engine) startSeed(t *torrent.Torrent) error {
 	e.mu.Lock()
 	cfg, emu, ip := e.cfg, e.emu, e.ip
@@ -935,8 +936,8 @@ func (e *Engine) startSeed(t *torrent.Torrent) error {
 
 	h := bandwidth.Hash(t.InfoHash)
 	hexHash := t.InfoHash.Hex()
-	// Téléchargement simulé : progression persistée ; un torrent inconnu de
-	// state.json n'est incomplet que si l'option est active à ce moment.
+	// Simulated download: persisted progress; a torrent unknown to
+	// state.json is only incomplete if the option is active at that moment.
 	progress := t.Size
 	if ts := e.st.Torrent(hexHash); ts.Progress != nil {
 		progress = min(max(*ts.Progress, 0), t.Size)
@@ -965,7 +966,7 @@ func (e *Engine) startSeed(t *torrent.Torrent) error {
 	if s.dl {
 		e.disp.SetProgress(h, t.Size, progress)
 	}
-	e.disp.ResetSession(h) // nouvelle session : les compteurs repartent de zéro
+	e.disp.ResetSession(h) // new session: counters restart from zero
 	e.mu.Lock()
 	e.seeds[t.InfoHash] = s
 	e.mu.Unlock()
@@ -983,8 +984,8 @@ func (e *Engine) startSeed(t *torrent.Torrent) error {
 	return nil
 }
 
-// onAnnounce reçoit les événements d'un announcer (depuis sa goroutine) : ne
-// prend que mu, ne bloque jamais et ne rappelle pas l'announcer.
+// onAnnounce receives the events of an announcer (from its goroutine): only
+// takes mu, never blocks and does not call back the announcer.
 func (e *Engine) onAnnounce(s *seed, ev announce.Event) {
 	h := s.t.InfoHash
 	e.recordAnnounce(h, ev)
@@ -993,8 +994,8 @@ func (e *Engine) onAnnounce(s *seed, ev announce.Event) {
 		e.publish(events.AnnounceWill, h.Hex(), v.Tracker, v.Event.String(), v.Uploaded)
 	case announce.Announced:
 		if e.isCurrent(s) {
-			// Seeders bruts du tracker : on se retire une fois (nous sommes l'un d'eux) ; le dispatcher attend la valeur corrigée.
-			// Pendant le téléchargement simulé nous sommes un leecher, pas un seeder : c'est du nombre de leechers qu'on se retire.
+			// Raw seeders from the tracker: we subtract ourselves once (we are one of them); the dispatcher waits for the corrected value.
+			// During simulated download we are a leecher, not a seeder: it is the leecher count we subtract ourselves from.
 			seeders, leechers := max(v.Seeders-1, 0), v.Leechers
 			downloading := e.downloading(s)
 			if downloading {
@@ -1010,7 +1011,7 @@ func (e *Engine) onAnnounce(s *seed, ev announce.Event) {
 			}
 		}
 		e.st.RecordAnnounce(h.Hex(), e.clk.Now())
-		e.log.Debug("annonce réussie", "torrent", h.Hex(), "tracker", v.Tracker, "event", v.Event.String(), "seeders", v.Seeders, "leechers", v.Leechers)
+		e.log.Debug("announce succeeded", "torrent", h.Hex(), "tracker", v.Tracker, "event", v.Event.String(), "seeders", v.Seeders, "leechers", v.Leechers)
 		e.publish(events.AnnounceOK, h.Hex(), v.Tracker, v.Event.String(), int64(v.Leechers))
 		if v.Leechers == 0 {
 			e.nudge()
@@ -1023,7 +1024,7 @@ func (e *Engine) onAnnounce(s *seed, ev announce.Event) {
 		e.publish(events.AnnounceTooMany, h.Hex(), "", "", int64(v.Failures))
 		e.nudge()
 	case announce.Stopped:
-		// seed.stopped est publié par retire, une fois le torrent retiré de l'état.
+		// seed.stopped is published by retire, once the torrent is removed from the state.
 		s.sent.Store(v.Sent)
 	}
 }
@@ -1041,12 +1042,12 @@ func (e *Engine) isCurrent(s *seed) bool {
 	return e.seeds[s.t.InfoHash] == s
 }
 
-// ApplyConfig applique cfg à chaud. Vitesses : nouveau modèle ; profil, port ou
-// IP annoncée changés : « stopped » pour tous puis redémarrage avec le nouvel
-// émulateur ; maxActiveTorrents réduit : arrêt des plus récents, augmenté :
-// démarrage d'autres torrents. Les autres réglages jouent à la prochaine
-// rotation ; maxTrackerFailures ne vaut que pour les announcers créés ensuite.
-// En cas d'erreur (configuration invalide, profil introuvable), rien ne change.
+// ApplyConfig applies cfg hot. Speeds: new model; profile, port or
+// announced IP changed: "stopped" for all then restart with the new
+// emulator; maxActiveTorrents reduced: stop the most recent ones, increased:
+// start other torrents. Other settings take effect at the next
+// rotation; maxTrackerFailures only applies to announcers created afterwards.
+// On error (invalid configuration, profile not found), nothing changes.
 func (e *Engine) ApplyConfig(cfg config.Config) error {
 	if err := cfg.Validate(); err != nil {
 		e.publish(events.ConfigInvalid, "", "", err.Error(), 0)
@@ -1086,7 +1087,7 @@ func (e *Engine) ApplyConfig(cfg config.Config) error {
 	e.mu.Lock()
 	e.cfg, e.ip = cfg, ip
 	if emu != nil {
-		e.emu = emu // les announcers en cours gardent l'ancien : leur « stopped » porte l'ancien peer_id
+		e.emu = emu // running announcers keep the old one: their "stopped" carries the old peer_id
 		e.applyScrapeProfile(emu.Profile())
 	}
 	e.mu.Unlock()
@@ -1118,16 +1119,16 @@ func (e *Engine) ApplyConfig(cfg config.Config) error {
 			seeds := e.sortedSeedsLocked()
 			e.mu.Unlock()
 			if err := e.retire(parent, e.dropsFor(seeds, "")); err != nil {
-				e.log.Warn("changement de configuration: arrêt", "err", err)
+				e.log.Warn("configuration change: stop", "err", err)
 			}
 		default:
 			e.mu.Lock()
 			seeds := e.sortedSeedsLocked()
 			e.mu.Unlock()
 			if excess := len(seeds) - cfg.MaxActiveTorrents; excess > 0 {
-				// les plus récents d'abord
+				// most recent first
 				if err := e.retire(parent, e.dropsFor(seeds[len(seeds)-excess:], "")); err != nil {
-					e.log.Warn("changement de configuration: arrêt", "err", err)
+					e.log.Warn("configuration change: stop", "err", err)
 				}
 			}
 		}

@@ -33,23 +33,23 @@ func TestDiff(t *testing.T) {
 				s.http(ih, emulation.EventNone, 1234)
 				s.http(ih, emulation.EventStopped, 2345)
 			}
-			// Un profil rejoue ses propres requêtes sans aucune différence.
+			// A profile replays its own requests without any difference.
 			for i, r := range s.recs {
 				ms, err := Diff(prof, r, DiffOptions{})
 				if err != nil {
 					t.Fatal(err)
 				}
 				if len(ms) != 0 {
-					t.Fatalf("requête %d : %v\n%s", i, ms, strings.Join(r.Lines, "\n"))
+					t.Fatalf("request %d: %v\n%s", i, ms, strings.Join(r.Lines, "\n"))
 				}
 			}
-			// Une autre instance du même profil (autre aléa) aussi : peer_id et key sont neutralisés.
+			// Another instance of the same profile (other randomness) too: peer_id and key are neutralized.
 			other := newSynth(t, prof, ip, priv)
 			other.seed = 41
 			other.restart()
 			other.http(ihs[0], emulation.EventStarted, 0)
 			if ms, err := Diff(prof, other.recs[0], DiffOptions{}); err != nil || len(ms) != 0 {
-				t.Fatalf("autre aléa : %v %v", ms, err)
+				t.Fatalf("other randomness: %v %v", ms, err)
 			}
 		})
 	}
@@ -74,34 +74,34 @@ func TestDiffDetectsDifferences(t *testing.T) {
 		edit  func([]string) []string
 		field string
 	}{
-		{"ordre des paramètres", swap("&port=", "&uploaded="), "query.order"},
-		{"valeur fixe différente", func(l []string) []string {
+		{"parameter order", swap("&port=", "&uploaded="), "query.order"},
+		{"different fixed value", func(l []string) []string {
 			l[0] = strings.Replace(l[0], "compact=1", "compact=0", 1)
 			return l
 		}, "query.compact"},
-		{"casse hexadécimale de l'info_hash", func(l []string) []string {
+		{"hexadecimal case of the info_hash", func(l []string) []string {
 			i := strings.Index(l[0], "info_hash=") + len("info_hash=")
 			j := strings.Index(l[0], "&")
 			l[0] = l[0][:i] + strings.ToUpper(l[0][i:j]) + l[0][j:]
 			return l
 		}, "query."},
-		{"ordre des en-têtes", func(l []string) []string {
+		{"header order", func(l []string) []string {
 			l[2], l[3] = l[3], l[2]
 			return l
 		}, "headers.order"},
-		{"valeur d'en-tête", func(l []string) []string {
+		{"header value", func(l []string) []string {
 			l[2] = "User-Agent: qBittorrent/5.2.0"
 			return l
 		}, "headers.User-Agent"},
-		{"casse du nom d'en-tête", func(l []string) []string {
+		{"header name case", func(l []string) []string {
 			l[2] = "user-agent: qBittorrent/5.3.0"
 			return l
 		}, "headers.order"},
-		{"Host pas en premier", func(l []string) []string {
+		{"Host not first", func(l []string) []string {
 			l[1], l[2] = l[2], l[1]
 			return l
 		}, "headers.host"},
-		{"peer_id d'un autre client", func(l []string) []string {
+		{"peer_id of another client", func(l []string) []string {
 			l[0] = strings.Replace(l[0], "peer_id=-qB5300-", "peer_id=-TR4140-", 1)
 			return l
 		}, "query.peer_id"},
@@ -123,7 +123,7 @@ func TestDiffDetectsDifferences(t *testing.T) {
 				}
 			}
 			if !found {
-				t.Errorf("différence %q non détectée : %v", tt.field, ms)
+				t.Errorf("difference %q not detected: %v", tt.field, ms)
 			}
 		})
 	}
@@ -146,7 +146,7 @@ func TestDiffUDP(t *testing.T) {
 					t.Fatal(err)
 				}
 				if len(ms) != 0 {
-					t.Fatalf("paquet %d : %v", i, ms)
+					t.Fatalf("packet %d : %v", i, ms)
 				}
 			}
 		})
@@ -174,7 +174,7 @@ func TestDiffUDPDetectsDifferences(t *testing.T) {
 		{"ip", mut(func(b []byte) []byte { b[85] = 1; return b }), DiffOptions{}, "udp.ip"},
 		{"numwant", mut(func(b []byte) []byte { b[95] = 7; return b }), DiffOptions{}, "udp.numwant"},
 		{"options absentes", base, DiffOptions{URLData: "/announce"}, "udp.options"},
-		{"options en trop", mut(func(b []byte) []byte { return append(b, 2, 1, 'x') }), DiffOptions{}, "udp.options"},
+		{"extra options", mut(func(b []byte) []byte { return append(b, 2, 1, 'x') }), DiffOptions{}, "udp.options"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -187,21 +187,21 @@ func TestDiffUDPDetectsDifferences(t *testing.T) {
 				found = found || m.Field == tc.field
 			}
 			if !found {
-				t.Fatalf("écart %s non détecté : %v", tc.field, ms)
+				t.Fatalf("difference %s not detected: %v", tc.field, ms)
 			}
 		})
 	}
-	// Option BEP 41 attendue, présente.
+	// Expected BEP 41 option, present.
 	withOpt := mut(func(b []byte) []byte { return append(b, 2, 9, '/', 'a', 'n', 'n', 'o', 'u', 'n', 'c', 'e') })
 	if ms, err := DiffUDP(prof, withOpt, DiffOptions{URLData: "/announce"}); err != nil || len(ms) != 0 {
 		t.Fatalf("%v %v", ms, err)
 	}
 	if _, err := DiffUDP(prof, Record{Transport: TransportHTTP}, DiffOptions{}); err == nil {
-		t.Fatal("un enregistrement HTTP doit être refusé")
+		t.Fatal("an HTTP record must be refused")
 	}
 }
 
-// Un profil qui fixe la position de Host (entrée {host}) : la capture doit l'avoir au même rang.
+// A profile that fixes the position of Host ({host} entry): the capture must have it at the same rank.
 func TestDiffHostPosition(t *testing.T) {
 	prof := loadProfile(t, "qbittorrent-5.3.0")
 	prof.Headers = slices.Insert(prof.Headers, 1, emulation.Header{Name: "Host", Value: emulation.HostPlaceholder})
@@ -212,12 +212,12 @@ func TestDiffHostPosition(t *testing.T) {
 	s.http(allIH(t, fixtureTorrents(t)[:1])[0], emulation.EventStarted, 0)
 	rec := s.recs[0]
 	if rec.Lines[2] != "Host: 127.0.0.1:6969" {
-		t.Fatalf("synthèse : %v", rec.Lines)
+		t.Fatalf("synthesis: %v", rec.Lines)
 	}
 	if ms, err := Diff(prof, rec, DiffOptions{}); err != nil || len(ms) != 0 {
 		t.Fatalf("%v %v", ms, err)
 	}
-	// Host en premier alors que le profil l'attend en deuxième.
+	// Host first whereas the profile expects it second.
 	wrong := withLines(rec, func(l []string) []string {
 		l[1], l[2] = l[2], l[1]
 		return l
@@ -231,6 +231,6 @@ func TestDiffHostPosition(t *testing.T) {
 		found = found || m.Field == "headers.host"
 	}
 	if !found {
-		t.Fatalf("position de Host non contrôlée : %v", ms)
+		t.Fatalf("Host position not checked: %v", ms)
 	}
 }

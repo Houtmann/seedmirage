@@ -43,7 +43,7 @@ func TestRingKeeps20AndFailureText(t *testing.T) {
 	h.start()
 	for i := 0; i < RecentAnnounces+3; i++ {
 		h.wait("announce.failed", is(events.AnnounceFailed, a))
-		h.clk.BlockUntil(waiters) // timer de l'announcer enregistré : sinon l'avance est perdue
+		h.clk.BlockUntil(waiters) // announcer timer registered: otherwise the advance is lost
 		h.clk.Advance(time.Hour)
 	}
 	d, _ := h.eng.TorrentDetail(a.Hex())

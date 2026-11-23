@@ -42,10 +42,10 @@ func TestHourlySeries(t *testing.T) {
 	now := time.Date(2026, 11, 19, 14, 35, 0, 0, time.UTC)
 	cur := now.Truncate(time.Hour)
 	points := []engine.HourPoint{
-		{Hour: cur.Add(-30 * time.Hour), Uploaded: 99}, // hors de la période de 24 h
+		{Hour: cur.Add(-30 * time.Hour), Uploaded: 99}, // outside the 24 h period
 		{Hour: cur.Add(-3 * time.Hour), Uploaded: 30},
 		{Hour: cur, Uploaded: 5},
-		{Hour: cur.Add(time.Hour), Uploaded: 77}, // futur : ignoré
+		{Hour: cur.Add(time.Hour), Uploaded: 77}, // future: ignored
 	}
 	ts, vals := hourlySeries(points, now, 24)
 	if len(ts) != 24 || len(vals) != 24 {
@@ -65,7 +65,7 @@ func TestHourlySeries(t *testing.T) {
 		t.Errorf("vals = %v", vals)
 	}
 
-	// 7 j et 30 j : le point de -30 h devient visible, les heures manquantes valent 0.
+	// 7 d and 30 d: the -30 h point becomes visible, missing hours are 0.
 	_, v7 := hourlySeries(points, now, 7*24)
 	if len(v7) != 168 || v7[168-1-30] != 99 || v7[167] != 5 {
 		t.Errorf("7d: len %d, vals %d/%d", len(v7), v7[168-1-30], v7[167])
@@ -79,7 +79,7 @@ func TestHourlySeries(t *testing.T) {
 			t.Fatal("empty history must be all zeros")
 		}
 	}
-	// Heure non alignée / fuseau local : ramenée à l'heure UTC.
+	// Unaligned hour / local time zone: normalized to the UTC hour.
 	paris := time.FixedZone("x", 3600)
 	_, v := hourlySeries([]engine.HourPoint{{Hour: cur.In(paris), Uploaded: 8}}, now.In(paris), 24)
 	if v[23] != 8 {
@@ -157,7 +157,7 @@ func TestStatsDataJSON(t *testing.T) {
 	}
 	for _, q := range []string{"?range=1h", "?range=", "?range=24h&range=7d"} {
 		st, _ := get(t, env, "/stats/data.json"+q)
-		if q == "?range=" || q == "?range=24h&range=7d" { // vide : défaut ; premier paramètre retenu
+		if q == "?range=" || q == "?range=24h&range=7d" { // empty: default; first parameter wins
 			if st != http.StatusOK {
 				t.Errorf("%q: status %d", q, st)
 			}

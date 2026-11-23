@@ -67,7 +67,7 @@ func setupCapture(fs *flag.FlagSet) func([]string, io.Writer, io.Writer) int {
 			_, _ = fmt.Fprintf(stderr, "seedmirage capture: %v\n", err)
 			return exitUsage
 		}
-		rng := rand.New(rand.NewPCG(binary.LittleEndian.Uint64(seed[:8]), binary.LittleEndian.Uint64(seed[8:]))) //nolint:gosec // contenu factice, pas un secret
+		rng := rand.New(rand.NewPCG(binary.LittleEndian.Uint64(seed[:8]), binary.LittleEndian.Uint64(seed[8:]))) //nolint:gosec // dummy content, not a secret
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		res, err := capture.Run(ctx, capture.Config{

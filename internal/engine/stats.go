@@ -9,42 +9,42 @@ import (
 )
 
 const (
-	// SpeedSampleEvery : période d'échantillonnage de l'anneau de vitesse globale.
+	// SpeedSampleEvery is the sampling period of the global speed ring.
 	SpeedSampleEvery = 5 * time.Second
-	// SpeedRingSize : 10 minutes à un point toutes les 5 s.
+	// SpeedRingSize is 10 minutes at one point every 5 s.
 	SpeedRingSize = 120
-	// TopN : taille du classement des torrents par upload cumulé.
+	// TopN is size of the ranking of torrents by cumulative upload.
 	TopN = 10
 )
 
-// SpeedPoint est un échantillon de la vitesse globale (octets/s).
+// SpeedPoint is a sample of the global speed (bytes/s).
 type SpeedPoint struct {
 	At    time.Time
 	Speed int64
 }
 
-// HourPoint : octets envoyés pendant l'heure UTC commençant à Hour.
+// HourPoint holds the bytes sent during the UTC hour starting at Hour.
 type HourPoint struct {
 	Hour     time.Time
 	Uploaded int64
 }
 
-// TopTorrent : une ligne du classement par upload cumulé.
+// TopTorrent is one line of the ranking by cumulative upload.
 type TopTorrent struct {
-	InfoHash      string // hexadécimal
+	InfoHash      string // hexadecimal
 	Name          string
 	UploadedTotal int64
 	Status        Status
 }
 
-// TrackerStat : annonces d'un tracker (hôte seulement) depuis le démarrage.
+// TrackerStat counts the announces of a tracker (host only) since startup.
 type TrackerStat struct {
 	Host      string
-	Announces int // réussies + échouées
+	Announces int // succeeded + failed
 	Failures  int
 }
 
-// FailureRate : part des annonces échouées, dans [0 ; 1] (0 sans annonce).
+// FailureRate is share of failed announces, in [0 ; 1] (0 without announces).
 func (t TrackerStat) FailureRate() float64 {
 	if t.Announces <= 0 {
 		return 0
@@ -52,15 +52,15 @@ func (t TrackerStat) FailureRate() float64 {
 	return float64(t.Failures) / float64(t.Announces)
 }
 
-// Stats regroupe ce que la page de statistiques affiche (hors vitesse en direct : SpeedHistory).
+// Stats groups what the statistics page displays (excluding live speed: SpeedHistory).
 type Stats struct {
-	// Hourly : historique horaire persisté, par heure UTC croissante (heures sans upload absentes).
+	// Hourly: persisted hourly history, by ascending UTC hour (hours without upload absent).
 	Hourly []HourPoint
 	Top    []TopTorrent
-	// Trackers : depuis le démarrage du processus (non persistés), par hôte.
+	// Trackers: since process startup (not persisted), by host.
 	Trackers []TrackerStat
-	// RatioUploaded / RatioSize : numérateur et dénominateur du ratio global
-	// selon RatioScope (voir globalRatio).
+	// RatioUploaded / RatioSize: numerator and denominator of the global ratio
+	// according to RatioScope (see globalRatio).
 	RatioUploaded int64
 	RatioSize     int64
 	RatioScope    string
@@ -68,13 +68,13 @@ type Stats struct {
 
 type trackerCount struct{ announces, failures int }
 
-// speedRing : anneau des échantillons de vitesse globale (e.statMu).
+// speedRing: ring of global speed samples (e.statMu).
 type speedRing struct {
-	pts  []SpeedPoint // du plus ancien au plus récent
+	pts  []SpeedPoint // from oldest to most recent
 	last time.Time
 }
 
-// add ajoute l'échantillon s'il s'est écoulé au moins SpeedSampleEvery depuis le précédent.
+// add adds the sample if at least SpeedSampleEvery has elapsed since the previous one.
 func (r *speedRing) add(at time.Time, speed int64) {
 	if !r.last.IsZero() && at.Sub(r.last) < SpeedSampleEvery {
 		return
@@ -87,7 +87,7 @@ func (r *speedRing) add(at time.Time, speed int64) {
 	r.pts = append(r.pts, SpeedPoint{At: at, Speed: speed})
 }
 
-// sampleSpeed enregistre la vitesse globale (appelé par le rappel du dispatcher, horloge injectée).
+// sampleSpeed records the global speed (called by the dispatcher callback, injected clock).
 func (e *Engine) sampleSpeed(total int64) {
 	now := e.clk.Now()
 	e.statMu.Lock()
@@ -95,10 +95,10 @@ func (e *Engine) sampleSpeed(total int64) {
 	e.statMu.Unlock()
 }
 
-// SpeedHistory renvoie les échantillons de vitesse des 10 dernières minutes, du
-// plus ancien au plus récent. Le rappel du dispatcher n'est appelé que lorsque
-// les vitesses changent : si le dernier échantillon est trop ancien et que
-// l'engine tourne, la vitesse courante est échantillonnée ici (série continue).
+// SpeedHistory returns the speed samples of the last 10 minutes, from the
+// oldest to the most recent. The dispatcher callback is only called when
+// speeds change: if the last sample is too old and the
+// engine is running, the current speed is sampled here (continuous series).
 func (e *Engine) SpeedHistory() []SpeedPoint {
 	e.mu.Lock()
 	running := e.running
@@ -108,14 +108,14 @@ func (e *Engine) SpeedHistory() []SpeedPoint {
 		for _, v := range e.disp.Speeds() {
 			total += v
 		}
-		e.sampleSpeed(total) // sans effet si le dernier échantillon a moins de 5 s
+		e.sampleSpeed(total) // no effect if the last sample is less than 5 s old
 	}
 	e.statMu.Lock()
 	defer e.statMu.Unlock()
 	return append([]SpeedPoint(nil), e.speeds.pts...)
 }
 
-// countAnnounce compte une annonce du tracker (URL masquée) : ok=false pour un échec.
+// countAnnounce counts a tracker announce (redacted URL): ok=false for a failure.
 func (e *Engine) countAnnounce(trackerURL string, ok bool) {
 	host := trackerHost(trackerURL)
 	e.statMu.Lock()
@@ -131,15 +131,15 @@ func (e *Engine) countAnnounce(trackerURL string, ok bool) {
 	}
 }
 
-// trackerHost extrait l'hôte (sans port ni chemin : le passkey n'y apparaît jamais).
+// trackerHost extracts the host (without port or path: the passkey never appears there).
 func trackerHost(raw string) string {
 	if u, err := url.Parse(raw); err == nil && u.Hostname() != "" {
 		return u.Hostname()
 	}
-	return "inconnu"
+	return "unknown"
 }
 
-// Stats renvoie les statistiques pour l'UI.
+// Stats returns the statistics for the UI.
 func (e *Engine) Stats() Stats {
 	list := e.Torrents()
 	e.mu.Lock()
@@ -161,7 +161,7 @@ func (e *Engine) Stats() Stats {
 	return s
 }
 
-// sortTrackers : le plus d'annonces d'abord, puis par hôte.
+// sortTrackers: most announces first, then by host.
 func sortTrackers(ts []TrackerStat) {
 	sort.Slice(ts, func(i, j int) bool {
 		if ts[i].Announces != ts[j].Announces {
@@ -171,8 +171,8 @@ func sortTrackers(ts []TrackerStat) {
 	})
 }
 
-// topTorrents classe actifs, en attente et archivés par upload cumulé
-// décroissant (égalités : nom puis info_hash), au plus n, ceux sans upload exclus.
+// topTorrents ranks active, pending and archived torrents by decreasing
+// cumulative upload (ties: name then info_hash), at most n, those without upload excluded.
 func topTorrents(l TorrentList, n int) []TopTorrent {
 	var all []TopTorrent
 	for _, t := range l.Active {
@@ -206,9 +206,9 @@ func topTorrents(l TorrentList, n int) []TopTorrent {
 	return out
 }
 
-// globalRatio renvoie l'upload et la taille cumulée des torrents actifs et en
-// attente (les archivés n'ont plus de taille connue). Avec ratioScope=total
-// l'upload est le cumul persisté ; sinon (session) l'upload de la session en cours.
+// globalRatio returns the upload and cumulative size of active and
+// pending torrents (archived ones no longer have a known size). With ratioScope=total
+// the upload is the persisted total; otherwise (session) the upload of the current session.
 func globalRatio(l TorrentList, scope string) (uploaded, size int64) {
 	for _, t := range l.Active {
 		size += t.Size

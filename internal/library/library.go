@@ -1,7 +1,7 @@
-// Package library gère le dossier torrents/ : détection des ajouts, des
-// suppressions et des modifications, archivage dans archived/, ajout
-// atomique. Le polling est piloté par l'appelant (l'engine appelle Scan sur son
-// horloge) : la bibliothèque n'a aucune goroutine.
+// Package library manages the torrents/ directory: detection of additions,
+// removals and modifications, archiving into archived/, atomic
+// addition. Polling is driven by the caller (the engine calls Scan on its
+// clock): the library has no goroutine.
 package library
 
 import (
@@ -20,41 +20,41 @@ import (
 	"seedmirage/internal/torrent"
 )
 
-// MaxTorrentSize est la taille maximale d'un fichier .torrent accepté.
+// MaxTorrentSize is the maximum size of an accepted .torrent file.
 const MaxTorrentSize = 10 << 20
 
-// Erreurs sentinelles.
+// Sentinel errors.
 var (
-	// ErrExists : un torrent de même info_hash est déjà dans la bibliothèque.
-	ErrExists = errors.New("library: torrent déjà présent")
-	// ErrNotFound : aucun torrent de cet info_hash.
-	ErrNotFound = errors.New("library: torrent introuvable")
-	// ErrBadName : nom de fichier refusé (séparateur, « .. », vide).
-	ErrBadName = errors.New("library: nom de fichier invalide")
-	// ErrTooLarge : fichier plus grand que MaxTorrentSize.
-	ErrTooLarge = errors.New("library: fichier trop volumineux")
-	// ErrInvalid : contenu qui n'est pas un .torrent valide.
-	ErrInvalid = errors.New("library: .torrent invalide")
+	// ErrExists: a torrent with the same info_hash is already in the library.
+	ErrExists = errors.New("library: torrent already present")
+	// ErrNotFound: no torrent with this info_hash.
+	ErrNotFound = errors.New("library: torrent not found")
+	// ErrBadName: file name rejected (separator, "..", empty).
+	ErrBadName = errors.New("library: invalid file name")
+	// ErrTooLarge: file larger than MaxTorrentSize.
+	ErrTooLarge = errors.New("library: file too large")
+	// ErrInvalid: content that is not a valid .torrent.
+	ErrInvalid = errors.New("library: invalid .torrent")
 )
 
-// Options configure une Library.
+// Options configures a Library.
 type Options struct {
-	// Dir est le dossier surveillé (torrents/), ArchiveDir celui des archives (torrents/archived/).
+	// Dir is the watched directory (torrents/), ArchiveDir the archives one (torrents/archived/).
 	Dir, ArchiveDir string
 	Clock           clock.Clock
-	// Bus reçoit torrent.added/removed/archived/invalid ; optionnel.
+	// Bus receives torrent.added/removed/archived/invalid; optional.
 	Bus    *events.Bus
 	Logger *slog.Logger
 }
 
-// Changes est le résultat d'un Scan : torrents apparus (ou dont l'info_hash a
-// changé) et info_hash disparus.
+// Changes is the result of a Scan: torrents that appeared (or whose info_hash
+// changed) and info_hash values that disappeared.
 type Changes struct {
 	Added   []*torrent.Torrent
 	Removed []torrent.InfoHash
 }
 
-// Empty indique l'absence de changement.
+// Empty reports the absence of change.
 func (c Changes) Empty() bool { return len(c.Added) == 0 && len(c.Removed) == 0 }
 
 type fileKey struct {
@@ -73,22 +73,22 @@ type entry struct {
 	path string
 }
 
-// Library est la vue sur torrents/. Sûre en concurrence.
+// Library is the view on torrents/. Safe for concurrent use.
 type Library struct {
 	opts Options
 	log  *slog.Logger
 
 	mu       sync.Mutex
-	files    map[string]fileState // chemin -> dernier état connu
+	files    map[string]fileState // path -> last known state
 	byHash   map[torrent.InfoHash]entry
-	reported map[string]fileKey // fichiers invalides déjà signalés
-	pending  []*torrent.Torrent // ajoutés par Add/Restore, à remonter au prochain Scan
+	reported map[string]fileKey // invalid files already reported
+	pending  []*torrent.Torrent // added by Add/Restore, to report at the next Scan
 }
 
-// New prépare une bibliothèque ; aucun accès disque avant Scan.
+// New prepares a library; no disk access before Scan.
 func New(opts Options) (*Library, error) {
 	if opts.Dir == "" || opts.ArchiveDir == "" || opts.Clock == nil {
-		return nil, errors.New("library: dossier, dossier d'archives et horloge obligatoires")
+		return nil, errors.New("library: directory, archive directory and clock are required")
 	}
 	log := opts.Logger
 	if log == nil {
@@ -110,16 +110,16 @@ func isTorrentFile(name string) bool {
 	return strings.HasSuffix(strings.ToLower(name), ".torrent") && !strings.HasPrefix(name, ".")
 }
 
-// Scan relit le dossier et renvoie ce qui a changé depuis le précédent Scan.
-// Les fichiers invalides sont ignorés et signalés une fois (torrent.invalid) ;
-// ils le sont de nouveau seulement si leur taille ou leur date change.
+// Scan rereads the directory and returns what changed since the previous Scan.
+// Invalid files are ignored and reported once (torrent.invalid);
+// they are reported again only if their size or date changes.
 func (l *Library) Scan() (Changes, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
 	entries, err := os.ReadDir(l.opts.Dir)
 	if err != nil {
-		return Changes{}, fmt.Errorf("library: lecture de %s: %w", l.opts.Dir, err)
+		return Changes{}, fmt.Errorf("library: reading %s: %w", l.opts.Dir, err)
 	}
 	ch := Changes{Added: l.pending}
 	l.pending = nil
@@ -132,7 +132,7 @@ func (l *Library) Scan() (Changes, error) {
 		path := filepath.Join(l.opts.Dir, de.Name())
 		info, err := de.Info()
 		if err != nil {
-			continue // disparu entre-temps : traité au prochain passage
+			continue // disappeared meanwhile: handled at the next pass
 		}
 		seen[path] = true
 		l.scanFile(path, fileKey{size: info.Size(), mod: info.ModTime().UnixNano()}, &ch)
@@ -159,13 +159,13 @@ func (l *Library) Scan() (Changes, error) {
 	return ch, nil
 }
 
-// scanFile traite un fichier présent ; l.mu est tenu.
+// scanFile handles a present file; l.mu is held.
 func (l *Library) scanFile(path string, key fileKey, ch *Changes) {
 	prev, known := l.files[path]
 	if known && prev.key == key {
 		return
 	}
-	// retire l'ancienne identité de ce chemin (modification ou remplacement)
+	// drop the previous identity of this path (modification or replacement)
 	dropPrev := func() {
 		if known && prev.valid {
 			delete(l.byHash, prev.hash)
@@ -178,7 +178,7 @@ func (l *Library) scanFile(path string, key fileKey, ch *Changes) {
 		l.files[path] = fileState{key: key}
 		if l.reported[path] != key {
 			l.reported[path] = key
-			l.log.Warn("torrent ignoré", "file", filepath.Base(path), "reason", why)
+			l.log.Warn("torrent ignored", "file", filepath.Base(path), "reason", why)
 			l.publish(events.TorrentInvalid, "", filepath.Base(path)+": "+why)
 		}
 	}
@@ -192,10 +192,10 @@ func (l *Library) scanFile(path string, key fileKey, ch *Changes) {
 		return
 	}
 	if other, dup := l.byHash[t.InfoHash]; dup && other.path != path {
-		invalid("doublon de " + filepath.Base(other.path))
+		invalid("duplicate of " + filepath.Base(other.path))
 		return
 	}
-	if known && prev.valid && prev.hash == t.InfoHash { // même torrent, fichier retouché
+	if known && prev.valid && prev.hash == t.InfoHash { // same torrent, file touched
 		l.byHash[t.InfoHash] = entry{t: t, path: path}
 		l.files[path] = fileState{key: key, valid: true, hash: t.InfoHash}
 		return
@@ -215,7 +215,7 @@ func lessTorrent(a, b *torrent.Torrent) bool {
 	return string(a.InfoHash[:]) < string(b.InfoHash[:])
 }
 
-// Torrents renvoie les torrents connus, triés par nom puis info_hash.
+// Torrents returns the known torrents, sorted by name then info_hash.
 func (l *Library) Torrents() []*torrent.Torrent {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -227,7 +227,7 @@ func (l *Library) Torrents() []*torrent.Torrent {
 	return out
 }
 
-// Get renvoie le torrent d'info_hash h.
+// Get returns the torrent with info_hash h.
 func (l *Library) Get(h torrent.InfoHash) (*torrent.Torrent, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -235,9 +235,9 @@ func (l *Library) Get(h torrent.InfoHash) (*torrent.Torrent, bool) {
 	return e.t, ok
 }
 
-// reserve crée un fichier vide de nom name dans dir sans jamais en écraser un
-// existant : en cas de collision, essaie « nom-1.torrent », « nom-2.torrent »…
-// Renvoie le chemin réservé.
+// reserve creates an empty file named name in dir without ever overwriting an
+// existing one: on collision, tries "name-1.torrent", "name-2.torrent"...
+// Returns the reserved path.
 func reserve(dir, name string) (string, error) {
 	ext := filepath.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
@@ -247,20 +247,20 @@ func reserve(dir, name string) (string, error) {
 			cand = fmt.Sprintf("%s-%d%s", stem, i, ext)
 		}
 		path := filepath.Join(dir, cand)
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // dir fixé par la configuration, nom nettoyé
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // dir set by the configuration, name cleaned
 		if err == nil {
 			return path, f.Close()
 		}
 		if !errors.Is(err, fs.ErrExist) {
-			return "", fmt.Errorf("library: réservation de %s: %w", path, err)
+			return "", fmt.Errorf("library: reserving %s: %w", path, err)
 		}
 	}
-	return "", errors.New("library: trop de collisions de noms")
+	return "", errors.New("library: too many name collisions")
 }
 
-// Archive déplace le fichier de h vers archived/ (suffixe -1, -2… en cas de
-// collision, jamais d'écrasement). Le torrent quitte la bibliothèque sans
-// apparaître dans les Removed du prochain Scan. Renvoie le chemin d'archive.
+// Archive moves the file of h to archived/ (suffix -1, -2... on
+// collision, never overwriting). The torrent leaves the library without
+// appearing in the Removed of the next Scan. Returns the archive path.
 func (l *Library) Archive(h torrent.InfoHash, reason string) (string, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -283,8 +283,8 @@ func (l *Library) Archive(h torrent.InfoHash, reason string) (string, error) {
 	return dest, nil
 }
 
-// Restore ramène de archived/ vers torrents/ le torrent d'info_hash h ; il est
-// remonté en Added par le prochain Scan.
+// Restore brings the torrent with info_hash h back from archived/ to torrents/; it is
+// reported in Added by the next Scan.
 func (l *Library) Restore(h torrent.InfoHash) (*torrent.Torrent, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -293,7 +293,7 @@ func (l *Library) Restore(h torrent.InfoHash) (*torrent.Torrent, error) {
 	}
 	entries, err := os.ReadDir(l.opts.ArchiveDir)
 	if err != nil {
-		return nil, fmt.Errorf("library: lecture de %s: %w", l.opts.ArchiveDir, err)
+		return nil, fmt.Errorf("library: reading %s: %w", l.opts.ArchiveDir, err)
 	}
 	for _, de := range entries {
 		if !de.Type().IsRegular() || !isTorrentFile(de.Name()) {
@@ -319,7 +319,7 @@ func (l *Library) Restore(h torrent.InfoHash) (*torrent.Torrent, error) {
 	return nil, fmt.Errorf("restore %s: %w", h, ErrNotFound)
 }
 
-// register enregistre un fichier que la bibliothèque vient d'écrire ; l.mu est tenu.
+// register records a file the library has just written; l.mu is held.
 func (l *Library) register(t *torrent.Torrent, path string) {
 	var key fileKey
 	if info, err := os.Stat(path); err == nil {
@@ -331,7 +331,7 @@ func (l *Library) register(t *torrent.Torrent, path string) {
 	l.publish(events.TorrentAdded, t.InfoHash.Hex(), filepath.Base(path))
 }
 
-// cleanName valide et normalise un nom de fichier fourni par l'extérieur.
+// cleanName validates and normalizes a file name provided from outside.
 func cleanName(name string) (string, error) {
 	if name == "" || name != filepath.Base(name) || strings.ContainsAny(name, `/\`+"\x00") ||
 		strings.Contains(name, "..") || strings.HasPrefix(name, ".") {
@@ -343,10 +343,10 @@ func cleanName(name string) (string, error) {
 	return name, nil
 }
 
-// Add écrit data (un .torrent) dans torrents/ de façon atomique (fichier
-// temporaire puis rename). Refus si l'info_hash existe déjà ; jamais
-// d'écrasement d'un fichier de même nom (suffixe -1, -2…). Le torrent est
-// remonté en Added par le prochain Scan.
+// Add writes data (a .torrent) to torrents/ atomically (temporary file
+// then rename). Refused if the info_hash already exists; never
+// overwrites a file with the same name (suffix -1, -2...). The torrent is
+// reported in Added by the next Scan.
 func (l *Library) Add(name string, data []byte) (*torrent.Torrent, error) {
 	name, err := cleanName(name)
 	if err != nil {
@@ -365,7 +365,7 @@ func (l *Library) Add(name string, data []byte) (*torrent.Torrent, error) {
 		return nil, fmt.Errorf("add %s: %w", t.InfoHash, ErrExists)
 	}
 	if len(l.archivedPaths(t.InfoHash)) > 0 {
-		return nil, fmt.Errorf("add %s: %w (archivé)", t.InfoHash, ErrExists)
+		return nil, fmt.Errorf("add %s: %w (archived)", t.InfoHash, ErrExists)
 	}
 	tmp, err := os.CreateTemp(l.opts.Dir, ".tmp-add-*")
 	if err != nil {
@@ -401,9 +401,9 @@ func (l *Library) Add(name string, data []byte) (*torrent.Torrent, error) {
 	return t, nil
 }
 
-// AddUpload ajoute un .torrent reçu de l'extérieur (envoi navigateur) : le nom
-// est nettoyé par SanitizeName, à défaut « <info_hash>.torrent ». Mêmes
-// garanties que Add.
+// AddUpload adds a .torrent received from outside (browser upload): the name
+// is cleaned by SanitizeName, defaulting to "<info_hash>.torrent". Same
+// guarantees as Add.
 func (l *Library) AddUpload(rawName string, data []byte) (*torrent.Torrent, error) {
 	name := SanitizeName(rawName)
 	if name == "" {
@@ -416,7 +416,7 @@ func (l *Library) AddUpload(rawName string, data []byte) (*torrent.Torrent, erro
 	return l.Add(name, data)
 }
 
-// archivedPaths renvoie les fichiers de archived/ qui contiennent le torrent h.
+// archivedPaths returns the files in archived/ that contain torrent h.
 func (l *Library) archivedPaths(h torrent.InfoHash) []string {
 	entries, err := os.ReadDir(l.opts.ArchiveDir)
 	if err != nil {
@@ -435,9 +435,9 @@ func (l *Library) archivedPaths(h torrent.InfoHash) []string {
 	return out
 }
 
-// DeleteArchived supprime définitivement de archived/ le(s) fichier(s) du
-// torrent h. ErrNotFound s'il n'y en a aucun ; ErrExists si h est dans la
-// bibliothèque (jamais de suppression d'un torrent actif ou en attente).
+// DeleteArchived permanently deletes from archived/ the file(s) of
+// torrent h. ErrNotFound if there are none; ErrExists if h is in the
+// library (never deletes an active or pending torrent).
 func (l *Library) DeleteArchived(h torrent.InfoHash) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -460,13 +460,13 @@ func (l *Library) DeleteArchived(h torrent.InfoHash) error {
 	return nil
 }
 
-// maxNameStem borne la longueur du nom (sans extension) produit par SanitizeName.
+// maxNameStem bounds the length of the name (without extension) produced by SanitizeName.
 const maxNameStem = 100
 
-// SanitizeName transforme un nom de fichier fourni par l'extérieur (envoi
-// navigateur) en nom sûr : sans chemin, tout caractère hors [A-Za-z0-9._ -]
-// remplacé par « _ », jamais de « .. » ni de point initial. Renvoie "" si rien
-// d'utilisable ne reste (Add utilise alors « <info_hash>.torrent »).
+// SanitizeName turns a file name provided from outside (browser
+// upload) into a safe name: no path, any character outside [A-Za-z0-9._ -]
+// replaced by "_", never ".." nor a leading dot. Returns "" if nothing
+// usable remains (Add then uses "<info_hash>.torrent").
 func SanitizeName(raw string) string {
 	if i := strings.LastIndexAny(raw, `/\`); i >= 0 {
 		raw = raw[i+1:]

@@ -11,7 +11,7 @@ import (
 	"seedmirage/internal/trackertest"
 )
 
-// L'horloge factice démarre le lundi 2026-06-01 à 12:00 UTC.
+// The fake clock starts on Monday 2026-06-01 at 12:00 UTC.
 func pauseSchedule(day, rng string) config.Schedule {
 	s := config.Schedule{Enabled: true, Timezone: "UTC", Hourly: config.DefaultHourly()}
 	if rng != "" {
@@ -28,7 +28,7 @@ func eventsOf(trk *trackertest.HTTPTracker) []string {
 	return out
 }
 
-// Pause : « stopped » à l'entrée, rien pendant, « started » à la sortie.
+// Pause: "stopped" on entry, nothing during, "started" on exit.
 func TestSchedulePauseStopsThenResumes(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	h := newHarness(t, func(c *config.Config) { c.Schedule = pauseSchedule("mon", "12:30-13:00") })
@@ -38,53 +38,53 @@ func TestSchedulePauseStopsThenResumes(t *testing.T) {
 	h.wait("seed.started a", is(events.SeedStarted, a))
 	h.wait("announce.ok a", is(events.AnnounceOK, a))
 
-	h.clk.BlockUntil(waiters) // timer de l'announcer enregistré : sinon l'avance est perdue
+	h.clk.BlockUntil(waiters) // announcer timer registered: otherwise the advance is lost
 	h.clk.Advance(29 * time.Minute)
 	h.eng.tickLocked(ctx)
 	if n := h.count(events.SeedStopped); n != 0 {
-		t.Fatalf("%d seed.stopped avant la pause", n)
+		t.Fatalf("%d seed.stopped before the pause", n)
 	}
 	if !h.eng.Snapshot().PausedUntil.IsZero() {
-		t.Fatal("PausedUntil renseigné hors pause")
+		t.Fatal("PausedUntil set outside a pause")
 	}
 
-	h.clk.Advance(2 * time.Minute) // 12:31, en pause
+	h.clk.Advance(2 * time.Minute) // 12:31, paused
 	snap := h.eng.Snapshot()
 	if want := time.Date(2026, 6, 1, 13, 0, 0, 0, time.UTC); !snap.PausedUntil.Equal(want) {
-		t.Fatalf("PausedUntil = %v, attendu %v", snap.PausedUntil, want)
+		t.Fatalf("PausedUntil = %v, want %v", snap.PausedUntil, want)
 	}
 	h.eng.tickLocked(ctx)
 	h.wait("seed.stopped a", is(events.SeedStopped, a))
 	evs := eventsOf(trk)
 	if last := evs[len(evs)-1]; last != "stopped" {
-		t.Fatalf("dernier événement tracker %q, attendu stopped (%v)", last, evs)
+		t.Fatalf("last tracker event %q, want stopped (%v)", last, evs)
 	}
 	if got := len(h.eng.Snapshot().Torrents); got != 0 {
-		t.Fatalf("%d torrents actifs en pause", got)
+		t.Fatalf("%d active torrents during the pause", got)
 	}
 
-	// Pendant la pause : ni démarrage ni archivage, même avec un scan.
+	// During the pause: no start and no archiving, even with a scan.
 	started := h.count(events.SeedStarted)
 	h.clk.Advance(10 * time.Minute) // 12:41
 	h.eng.tickLocked(ctx)
 	if n := h.count(events.SeedStarted); n != started {
-		t.Fatalf("démarrage pendant la pause (%d -> %d)", started, n)
+		t.Fatalf("start during the pause (%d -> %d)", started, n)
 	}
 	if len(h.eng.lib.Torrents()) != 1 {
-		t.Fatal("torrent archivé par la pause")
+		t.Fatal("torrent archived by the pause")
 	}
 
-	h.clk.Advance(20 * time.Minute) // 13:01, fin de pause
+	h.clk.Advance(20 * time.Minute) // 13:01, end of pause
 	h.eng.tickLocked(ctx)
-	h.wait("seed.started a (reprise)", is(events.SeedStarted, a))
-	h.wait("announce.ok a (reprise)", is(events.AnnounceOK, a))
+	h.wait("seed.started a (resume)", is(events.SeedStarted, a))
+	h.wait("announce.ok a (resume)", is(events.AnnounceOK, a))
 	evs = eventsOf(trk)
-	if len(evs) < 3 || evs[len(evs)-2] != "stopped" || evs[len(evs)-1] != "started" { // nouvelle session
-		t.Fatalf("séquence tracker %v : attendu ... stopped, started", evs)
+	if len(evs) < 3 || evs[len(evs)-2] != "stopped" || evs[len(evs)-1] != "started" { // new session
+		t.Fatalf("tracker sequence %v: want ... stopped, started", evs)
 	}
 }
 
-// Une plage qui passe minuit appartient au jour où elle commence.
+// A range that crosses midnight belongs to the day it starts on.
 func TestSchedulePauseAcrossMidnight(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	h := newHarness(t, func(c *config.Config) { c.Schedule = pauseSchedule("mon", "23:00-02:00") })
@@ -93,20 +93,20 @@ func TestSchedulePauseAcrossMidnight(t *testing.T) {
 	h.start()
 	h.wait("seed.started a", is(events.SeedStarted, a))
 	h.clk.BlockUntil(waiters)
-	h.clk.Advance(11*time.Hour + 30*time.Minute) // lundi 23:30
+	h.clk.Advance(11*time.Hour + 30*time.Minute) // Monday 23:30
 	h.eng.tickLocked(ctx)
 	h.wait("seed.stopped a", is(events.SeedStopped, a))
-	h.clk.Advance(time.Hour) // mardi 00:30 : toujours en pause
+	h.clk.Advance(time.Hour) // Tuesday 00:30: still paused
 	h.eng.tickLocked(ctx)
 	if got := len(h.eng.Snapshot().Torrents); got != 0 {
-		t.Fatalf("%d torrents actifs à 00:30", got)
+		t.Fatalf("%d active torrents at 00:30", got)
 	}
 	h.clk.Advance(2 * time.Hour) // 02:30
 	h.eng.tickLocked(ctx)
 	h.wait("seed.started a", is(events.SeedStarted, a))
 }
 
-// ApplyConfig qui ajoute puis retire une pause en cours : effet au tick suivant.
+// ApplyConfig that adds then removes a pause in progress: effect at the next tick.
 func TestSchedulePauseAppliedAndRemovedAtRuntime(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	h := newHarness(t, nil)
@@ -116,14 +116,14 @@ func TestSchedulePauseAppliedAndRemovedAtRuntime(t *testing.T) {
 	h.wait("seed.started a", is(events.SeedStarted, a))
 
 	cfg := h.eng.Snapshot().Config
-	cfg.Schedule = pauseSchedule("mon", "11:00-14:00") // en cours (12:00)
+	cfg.Schedule = pauseSchedule("mon", "11:00-14:00") // in progress (12:00)
 	if err := h.eng.ApplyConfig(cfg); err != nil {
 		t.Fatal(err)
 	}
 	h.eng.tickLocked(ctx)
 	h.wait("seed.stopped a", is(events.SeedStopped, a))
 	if h.eng.Snapshot().PausedUntil.IsZero() {
-		t.Fatal("PausedUntil non renseigné")
+		t.Fatal("PausedUntil not set")
 	}
 
 	cfg.Schedule = pauseSchedule("mon", "")
@@ -131,14 +131,14 @@ func TestSchedulePauseAppliedAndRemovedAtRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.eng.tickLocked(ctx)
-	h.wait("seed.started a (pause retirée)", is(events.SeedStarted, a))
+	h.wait("seed.started a (pause removed)", is(events.SeedStarted, a))
 	if !h.eng.Snapshot().PausedUntil.IsZero() {
-		t.Fatal("PausedUntil toujours renseigné")
+		t.Fatal("PausedUntil still set")
 	}
 }
 
-// Planning désactivé (défaut) : aucune pause, modèle non enveloppé ; activé :
-// ScheduledModel, appliqué et retiré à chaud.
+// Schedule disabled (default): no pause, model not wrapped; enabled:
+// ScheduledModel, applied and removed hot.
 func TestScheduleModelAppliedHot(t *testing.T) {
 	h := newHarness(t, nil)
 	cfg := h.eng.Snapshot().Config
@@ -147,14 +147,14 @@ func TestScheduleModelAppliedHot(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, wrapped := m.(*bandwidth.ScheduledModel); wrapped {
-		t.Fatal("modèle enveloppé alors que le planning est désactivé")
+		t.Fatal("model wrapped while the schedule is disabled")
 	}
 	cfg.Schedule = pauseSchedule("mon", "")
 	if m, err = h.eng.newModel(cfg); err != nil {
 		t.Fatal(err)
 	}
 	if _, wrapped := m.(*bandwidth.ScheduledModel); !wrapped {
-		t.Fatal("modèle non enveloppé alors que le planning est activé")
+		t.Fatal("model not wrapped while the schedule is enabled")
 	}
 	if err := h.eng.ApplyConfig(cfg); err != nil {
 		t.Fatal(err)
@@ -165,6 +165,6 @@ func TestScheduleModelAppliedHot(t *testing.T) {
 	}
 	cfg.Schedule.Timezone = "Mars/Olympus"
 	if err := h.eng.ApplyConfig(cfg); err == nil {
-		t.Fatal("fuseau inconnu accepté")
+		t.Fatal("unknown time zone accepted")
 	}
 }

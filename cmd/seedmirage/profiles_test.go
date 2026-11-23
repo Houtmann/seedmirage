@@ -37,7 +37,7 @@ func TestCheckProfile(t *testing.T) {
 		t.Errorf("good: code %d, out %q, err %q", code, out.String(), errb.String())
 	}
 
-	// Mauvais préfixe de peer_id : erreur, code 1.
+	// Wrong peer_id prefix: error, exit code 1.
 	writeProfile(t, dir, "bad.json", func(s string) string { return strings.Replace(s, `"prefix": "-qB5300-"`, `"prefix": "-qB4670-"`, 1) })
 	out.Reset()
 	if code := run([]string{"check-profile", dir}, &out, &errb); code != 1 || !strings.Contains(out.String(), "peerid-prefix") ||

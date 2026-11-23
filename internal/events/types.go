@@ -2,10 +2,10 @@ package events
 
 import "time"
 
-// Type nomme un événement du bus.
+// Type names a bus event.
 type Type string
 
-// Types d'événements.
+// Event types.
 const (
 	SeedStarted     Type = "seed.started"
 	SeedStopped     Type = "seed.stopped"
@@ -16,7 +16,7 @@ const (
 	TorrentAdded    Type = "torrent.added"
 	TorrentRemoved  Type = "torrent.removed"
 	TorrentArchived Type = "torrent.archived"
-	// TorrentInvalid : fichier .torrent illisible ou doublon, signalé une fois.
+	// TorrentInvalid: unreadable or duplicate .torrent file, reported once.
 	TorrentInvalid Type = "torrent.invalid"
 	SpeedChanged   Type = "speed.changed"
 	ConfigChanged  Type = "config.changed"
@@ -27,19 +27,19 @@ const (
 	UpdateProgress Type = "update.progress"
 )
 
-// Event est un événement du bus. Les champs inutilisés restent à leur valeur nulle.
+// Event is a bus event. Unused fields keep their zero value.
 type Event struct {
 	Type Type
 	At   time.Time
-	// Torrent : info_hash en hexadécimal.
+	// Torrent: info_hash in hexadecimal.
 	Torrent string
-	// Tracker : URL déjà passée par tracker.RedactURL.
+	// Tracker: URL already passed through tracker.RedactURL.
 	Tracker string
-	// Detail : texte libre (raison d'archivage, message d'erreur, nom de fichier…).
+	// Detail: free text (archiving reason, error message, file name...).
 	Detail string
-	// Value : valeur numérique propre au type (speed.changed : vitesse totale en octets/s).
+	// Value: numeric value specific to the type (speed.changed: total speed in bytes/s).
 	Value int64
-	// Dropped : nombre d'événements perdus par cet abonné juste avant celui-ci
-	// (tampon plein).
+	// Dropped: number of events lost by this subscriber just before this one
+	// (buffer full).
 	Dropped int
 }

@@ -15,8 +15,8 @@ import (
 
 const mib = 1 << 20
 
-// engine crée un engine supplémentaire sur les mêmes dossiers, le même
-// state.json, la même horloge et le même bus que h.eng (un « redémarrage »).
+// engine creates an additional engine on the same directories, the same
+// state.json, the same clock and the same bus as h.eng (a "restart").
 func (h *harness) engine(cfg config.Config) *Engine {
 	h.t.Helper()
 	eng, err := New(Options{
@@ -43,7 +43,7 @@ func (h *harness) loadState() store.State {
 	return st
 }
 
-// preseed écrit un state.json où le torrent hash a déjà envoyé n octets.
+// preseed writes a state.json where torrent hash has already sent n bytes.
 func (h *harness) preseed(hash string, n int64) {
 	h.t.Helper()
 	s, err := store.Open(h.state, h.clk, nil)
@@ -98,7 +98,7 @@ func TestRestartKeepsTotalsAndResetsSession(t *testing.T) {
 	if snap.UploadedTotal != up1 {
 		t.Errorf("global total = %d, want %d", snap.UploadedTotal, up1)
 	}
-	// Invariant 1 : le « started » de la nouvelle session annonce uploaded=0.
+	// The "started" of the new session announces uploaded=0 (uploaded never decreases within a session).
 	reqs := requestsFor(trk, a)
 	started := reqs[len(reqs)-1]
 	if param(started, "event") != "started" || param(started, "uploaded") != "0" {
@@ -123,7 +123,7 @@ func TestRestartKeepsTotalsAndResetsSession(t *testing.T) {
 
 func TestStateFlushEvery60Seconds(t *testing.T) {
 	h := newHarness(t, nil)
-	e := h.eng // jamais démarré : pas de boucle de contrôle, maybeFlush appelé à la main
+	e := h.eng // never started: no control loop, maybeFlush called by hand
 	e.lastFlush = h.clk.Now()
 	e.st.AddUpload("aa", 42, h.clk.Now())
 
@@ -163,7 +163,7 @@ func TestCorruptStateDoesNotPreventStart(t *testing.T) {
 
 func totalRatioConfig() config.Config {
 	cfg := baseConfig()
-	cfg.RatioTarget = 0.001 // 0,001 × 1 Gio ≈ 1,02 Mio
+	cfg.RatioTarget = 0.001 // 0.001 × 1 GiB ≈ 1.02 MiB
 	cfg.RatioScope = config.RatioScopeTotal
 	return cfg
 }
@@ -172,7 +172,7 @@ func TestRatioTotalArchivesAtStartWhenAlreadyReached(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	h := newHarness(t, nil)
 	a := h.torrent("a", trk)
-	h.preseed(a.Hex(), 2*mib) // > 0,001 × 1 Gio
+	h.preseed(a.Hex(), 2*mib) // > 0.001 × 1 GiB
 
 	e := h.engine(totalRatioConfig())
 	if err := e.Start(context.Background()); err != nil {
@@ -198,14 +198,14 @@ func TestRatioTotalReachedDuringRun(t *testing.T) {
 	trk := trackertest.NewHTTP(t)
 	h := newHarness(t, nil)
 	a := h.torrent("a", trk)
-	h.preseed(a.Hex(), 1_000_000) // cible 1 073 741 o : reste ~74 kio ; une seconde de session en apporte ~1000 kio
+	h.preseed(a.Hex(), 1_000_000) // target 1,073,741 B: ~74 KiB left; one second of session brings ~1000 KiB
 
 	e := h.engine(totalRatioConfig())
 	if err := e.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	h.wait("announce.ok a", is(events.AnnounceOK, a))
-	h.clk.Advance(time.Second) // la session seule (~1000 kio < 1 Mio) n'atteindrait pas la cible
+	h.clk.Advance(time.Second) // the session alone (~1000 KiB < 1 MiB) would not reach the target
 	ev := h.wait("torrent.archived a", is(events.TorrentArchived, a))
 	if ev.Detail != ReasonRatio {
 		t.Errorf("reason = %q", ev.Detail)
