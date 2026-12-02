@@ -52,7 +52,7 @@ func find(c *Comparison, transport, field string) *Difference {
 }
 
 func TestCompareIdentical(t *testing.T) {
-	for _, name := range []string{"qbittorrent-5.3.0", "transmission-4.1.4", "deluge-2.2.0", "rtorrent-0.16.28"} {
+	for _, name := range []string{"qbittorrent-5.3.1", "transmission-4.1.4", "deluge-2.2.0", "rtorrent-0.16.29"} {
 		t.Run(name, func(t *testing.T) {
 			prof, recs, man := compareFixture(t, name)
 			c, err := Compare(prof, recs, man, DiffOptions{})
@@ -76,7 +76,7 @@ func TestCompareIdentical(t *testing.T) {
 }
 
 func TestCompareDifferences(t *testing.T) {
-	prof, recs, man := compareFixture(t, "qbittorrent-5.3.0")
+	prof, recs, man := compareFixture(t, "qbittorrent-5.3.1")
 	numwant := regexp.MustCompile(`numwant=\d+`)
 	tests := []struct {
 		name   string
@@ -136,7 +136,7 @@ func TestCompareDifferences(t *testing.T) {
 }
 
 func TestCompareUDPDifference(t *testing.T) {
-	prof, recs, man := compareFixture(t, "qbittorrent-5.3.0")
+	prof, recs, man := compareFixture(t, "qbittorrent-5.3.1")
 	mut := slices.Clone(recs)
 	for i, r := range mut {
 		if r.Transport == TransportUDP {
@@ -157,7 +157,7 @@ func TestCompareUDPDifference(t *testing.T) {
 }
 
 func TestCompareSkipsScrape(t *testing.T) {
-	prof, recs, man := compareFixture(t, "qbittorrent-5.3.0")
+	prof, recs, man := compareFixture(t, "qbittorrent-5.3.1")
 	scrape := withLines(recs[0], func(l []string) []string {
 		l[0] = "GET /scrape?info_hash=%01%02 HTTP/1.1"
 		return l
@@ -172,7 +172,7 @@ func TestCompareSkipsScrape(t *testing.T) {
 }
 
 func TestCompareNotes(t *testing.T) {
-	prof, recs, man := compareFixture(t, "qbittorrent-5.3.0")
+	prof, recs, man := compareFixture(t, "qbittorrent-5.3.1")
 	httpOnly := slices.DeleteFunc(slices.Clone(recs), func(r Record) bool { return r.Transport == TransportUDP })
 	c, err := Compare(prof, httpOnly, man, DiffOptions{})
 	if err != nil {
@@ -187,14 +187,14 @@ func TestCompareNotes(t *testing.T) {
 }
 
 func TestWriteCandidateNeverOverwrites(t *testing.T) {
-	prof := loadProfile(t, "qbittorrent-5.3.0")
+	prof := loadProfile(t, "qbittorrent-5.3.1")
 	dir := t.TempDir()
 	res := &Result{Profile: prof}
 	path, err := WriteCandidate(dir, res)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Base(path) != "qbittorrent-5.3.0.candidate.json" {
+	if filepath.Base(path) != "qbittorrent-5.3.1.candidate.json" {
 		t.Errorf("path = %s", path)
 	}
 	if _, err := emulation.Parse(mustRead(t, path)); err != nil {

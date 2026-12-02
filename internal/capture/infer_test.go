@@ -95,7 +95,7 @@ func TestInferQBittorrent(t *testing.T) {
 		{"with IP (ip, ipv4 of private torrents)", netip.MustParseAddr("192.0.2.10")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			res, ref, recs, priv := inferFrom(t, "qbittorrent-5.3.0", tc.ip, true)
+			res, ref, recs, priv := inferFrom(t, "qbittorrent-5.3.1", tc.ip, true)
 			if tc.ip.IsValid() {
 				// The reference profile emits ip then ipv4 (private torrents only).
 				want := *ref
@@ -175,7 +175,7 @@ func TestInferScopes(t *testing.T) {
 		{emulation.ScopeSession, emulation.ScopeSession, ConfHigh},
 	} {
 		t.Run(tc.scope, func(t *testing.T) {
-			prof := loadProfile(t, "qbittorrent-5.3.0")
+			prof := loadProfile(t, "qbittorrent-5.3.1")
 			prof.PeerID.Renewal.Scope = tc.scope
 			prof.Key.Renewal.Scope = tc.scope
 			if err := prof.Validate(); err != nil {
@@ -201,7 +201,7 @@ func TestInferScopeWithoutIsolatedResume(t *testing.T) {
 	// Without an isolated resume, "session" cannot be ruled out: torrent, medium confidence.
 	ts := fixtureTorrents(t)[:6]
 	ihs := allIH(t, ts)
-	s := newSynth(t, loadProfile(t, "qbittorrent-5.3.0"), netip.Addr{}, nil)
+	s := newSynth(t, loadProfile(t, "qbittorrent-5.3.1"), netip.Addr{}, nil)
 	for _, ih := range ihs {
 		s.http(ih, emulation.EventStarted, 0)
 		s.clk.Advance(1e9)
@@ -266,7 +266,7 @@ func TestInferEmpty(t *testing.T) {
 func TestInferHardBytesCoverageReported(t *testing.T) {
 	// Few torrents: some hard bytes are missing, the report says so (medium confidence).
 	ts := fixtureTorrents(t)[:2]
-	s := newSynth(t, loadProfile(t, "qbittorrent-5.3.0"), netip.Addr{}, nil)
+	s := newSynth(t, loadProfile(t, "qbittorrent-5.3.1"), netip.Addr{}, nil)
 	s.httpScenario(allIH(t, ts))
 	res, err := Infer(s.recs, Options{})
 	if err != nil {
@@ -296,7 +296,7 @@ func TestPercentDecodeBytes(t *testing.T) {
 // Host in second position for the client: the deduced profile fixes its rank.
 func TestInferHostPosition(t *testing.T) {
 	ts := fixtureTorrents(t)
-	prof := loadProfile(t, "qbittorrent-5.3.0")
+	prof := loadProfile(t, "qbittorrent-5.3.1")
 	prof.Headers = slices.Insert(prof.Headers, 1, emulation.Header{Name: "Host", Value: emulation.HostPlaceholder})
 	s := newSynth(t, prof, netip.Addr{}, nil)
 	s.httpScenario(allIH(t, ts))

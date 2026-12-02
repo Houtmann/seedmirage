@@ -61,7 +61,7 @@ func baseConfig() config.Config {
 	cfg.UploadRateMin, cfg.UploadRateMax = 1000, 1000
 	cfg.MaxActiveTorrents = 2
 	cfg.Selection = config.SelectionRandom // no scrape in tests that count requests; SwarmSelector: scrape_test.go
-	cfg.Profile = "qbittorrent-5.3.0"
+	cfg.Profile = "qbittorrent-5.3.1"
 	cfg.StartRamp, cfg.StartSpread, cfg.MinSession = 0, 0, 0 // temporal realism has its own tests (timing_test.go)
 	cfg.Caps.SwarmBudget = false                             // the swarm budget has its own test (swarm_budget_test.go)
 	return cfg
@@ -418,7 +418,7 @@ func TestInvalidConfigChangesNothing(t *testing.T) {
 		t.Error("bad announceIP accepted")
 	}
 	h.wait("config.invalid", ofType(events.ConfigInvalid))
-	if got := h.eng.Snapshot().Config; got.Profile != "qbittorrent-5.3.0" || got.MaxActiveTorrents != 2 {
+	if got := h.eng.Snapshot().Config; got.Profile != "qbittorrent-5.3.1" || got.MaxActiveTorrents != 2 {
 		t.Errorf("config changed despite errors: %+v", got)
 	}
 	if n := len(trk.Requests()); n != 1 {

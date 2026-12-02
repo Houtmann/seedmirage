@@ -19,7 +19,7 @@ no code, file or format with it.
 
 ## Features
 
-- **Client profiles**: qBittorrent 5.3.0 and 4.6.7, Transmission 4.1.4 and 3.00, Deluge 2.2.0, rTorrent 0.16.28. Each profile
+- **Client profiles**: qBittorrent 5.3.1 and 4.6.7, Transmission 4.1.4 and 3.00, Deluge 2.2.0, rTorrent 0.16.29. Each profile
   reproduces the announce request of the real client (parameter order, encoding, headers, peer_id and key rules) and cites
   the client source code it was written from. Profiles are checked against captures of the real clients.
   See [`docs/profiles.md`](docs/profiles.md).

@@ -17,7 +17,7 @@ import (
 
 func writeProfile(t *testing.T, dir, file string, mutate func(string) string) string {
 	t.Helper()
-	data, err := emulation.EmbeddedData("qbittorrent-5.3.0")
+	data, err := emulation.EmbeddedData("qbittorrent-5.3.1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestCheckProfile(t *testing.T) {
 	}
 
 	// Wrong peer_id prefix: error, exit code 1.
-	writeProfile(t, dir, "bad.json", func(s string) string { return strings.Replace(s, `"prefix": "-qB5300-"`, `"prefix": "-qB4670-"`, 1) })
+	writeProfile(t, dir, "bad.json", func(s string) string { return strings.Replace(s, `"prefix": "-qB5310-"`, `"prefix": "-qB4670-"`, 1) })
 	out.Reset()
 	if code := run([]string{"check-profile", dir}, &out, &errb); code != 1 || !strings.Contains(out.String(), "peerid-prefix") ||
 		!strings.Contains(out.String(), "good.json: ok") {

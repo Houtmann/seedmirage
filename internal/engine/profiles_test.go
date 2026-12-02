@@ -12,12 +12,12 @@ import (
 
 func TestProfileChoicesSortedAndDeduplicated(t *testing.T) {
 	clients := t.TempDir()
-	data, err := emulation.EmbeddedData("qbittorrent-5.3.0")
+	data, err := emulation.EmbeddedData("qbittorrent-5.3.1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The embedded profile is also copied to clients/ (as datadir does): listed once.
-	if err := os.WriteFile(filepath.Join(clients, "qbittorrent-5.3.0.json"), data, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(clients, "qbittorrent-5.3.1.json"), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(clients, "broken.json"), []byte("{"), 0o600); err != nil {
@@ -32,7 +32,7 @@ func TestProfileChoicesSortedAndDeduplicated(t *testing.T) {
 	if len(names) != len(emulation.EmbeddedNames()) {
 		t.Fatalf("names = %v", names)
 	}
-	if n := slices.Index(names, "qbittorrent-5.3.0"); n < 0 || slices.Contains(names, "broken") {
+	if n := slices.Index(names, "qbittorrent-5.3.1"); n < 0 || slices.Contains(names, "broken") {
 		t.Fatalf("names = %v", names)
 	}
 	for i := 1; i < len(got); i++ {

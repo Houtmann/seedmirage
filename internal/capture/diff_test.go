@@ -19,7 +19,7 @@ func withLines(r Record, mutate func([]string) []string) Record {
 }
 
 func TestDiff(t *testing.T) {
-	for _, name := range []string{"qbittorrent-5.3.0", "transmission-4.1.4", "deluge-2.2.0", "rtorrent-0.16.28", "transmission-3.00"} {
+	for _, name := range []string{"qbittorrent-5.3.1", "transmission-4.1.4", "deluge-2.2.0", "rtorrent-0.16.29", "transmission-3.00"} {
 		t.Run(name, func(t *testing.T) {
 			prof := loadProfile(t, name)
 			ts := fixtureTorrents(t)[:3]
@@ -56,7 +56,7 @@ func TestDiff(t *testing.T) {
 }
 
 func TestDiffDetectsDifferences(t *testing.T) {
-	prof := loadProfile(t, "qbittorrent-5.3.0")
+	prof := loadProfile(t, "qbittorrent-5.3.1")
 	s := newSynth(t, prof, netip.Addr{}, nil)
 	ih := allIH(t, fixtureTorrents(t)[:1])[0]
 	s.http(ih, emulation.EventStarted, 0)
@@ -94,7 +94,7 @@ func TestDiffDetectsDifferences(t *testing.T) {
 			return l
 		}, "headers.User-Agent"},
 		{"header name case", func(l []string) []string {
-			l[2] = "user-agent: qBittorrent/5.3.0"
+			l[2] = "user-agent: qBittorrent/5.3.1"
 			return l
 		}, "headers.order"},
 		{"Host not first", func(l []string) []string {
@@ -102,7 +102,7 @@ func TestDiffDetectsDifferences(t *testing.T) {
 			return l
 		}, "headers.host"},
 		{"peer_id of another client", func(l []string) []string {
-			l[0] = strings.Replace(l[0], "peer_id=-qB5300-", "peer_id=-TR4140-", 1)
+			l[0] = strings.Replace(l[0], "peer_id=-qB5310-", "peer_id=-TR4140-", 1)
 			return l
 		}, "query.peer_id"},
 		{"version HTTP", func(l []string) []string {
@@ -130,7 +130,7 @@ func TestDiffDetectsDifferences(t *testing.T) {
 }
 
 func TestDiffUDP(t *testing.T) {
-	for _, name := range []string{"qbittorrent-5.3.0", "transmission-4.1.4", "deluge-2.2.0", "rtorrent-0.16.28"} {
+	for _, name := range []string{"qbittorrent-5.3.1", "transmission-4.1.4", "deluge-2.2.0", "rtorrent-0.16.29"} {
 		t.Run(name, func(t *testing.T) {
 			prof := loadProfile(t, name)
 			ihs := allIH(t, fixtureTorrents(t)[:2])
@@ -154,7 +154,7 @@ func TestDiffUDP(t *testing.T) {
 }
 
 func TestDiffUDPDetectsDifferences(t *testing.T) {
-	prof := loadProfile(t, "qbittorrent-5.3.0")
+	prof := loadProfile(t, "qbittorrent-5.3.1")
 	s := newSynth(t, prof, netip.Addr{}, nil)
 	s.udp(allIH(t, fixtureTorrents(t)[:1])[0], emulation.EventStarted)
 	base := s.recs[0]
@@ -203,7 +203,7 @@ func TestDiffUDPDetectsDifferences(t *testing.T) {
 
 // A profile that fixes the position of Host ({host} entry): the capture must have it at the same rank.
 func TestDiffHostPosition(t *testing.T) {
-	prof := loadProfile(t, "qbittorrent-5.3.0")
+	prof := loadProfile(t, "qbittorrent-5.3.1")
 	prof.Headers = slices.Insert(prof.Headers, 1, emulation.Header{Name: "Host", Value: emulation.HostPlaceholder})
 	if err := prof.Validate(); err != nil {
 		t.Fatal(err)

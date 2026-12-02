@@ -235,7 +235,7 @@ func TestTransmissionChecksum(t *testing.T) {
 
 func TestEncodeSpecialBytes(t *testing.T) {
 	b := []byte{0x00, 0x20, 0x7E, 0x80, 0xFF, 'a', '-', '!', '\'', '%'}
-	qb := load(t, "qbittorrent-5.3.0").Encoding
+	qb := load(t, "qbittorrent-5.3.1").Encoding
 	tr := load(t, "transmission-4.1.4").Encoding
 	if got, want := Encode(b, qb), "%00%20~%80%ffa-!%27%25"; got != want {
 		t.Errorf("qbittorrent: %s, expected %s", got, want)
@@ -244,7 +244,7 @@ func TestEncodeSpecialBytes(t *testing.T) {
 		t.Errorf("transmission: %s, expected %s", got, want)
 	}
 	// In a full announce, the info_hash is encoded byte by byte.
-	e, _ := newEmu(t, load(t, "qbittorrent-5.3.0"), 1)
+	e, _ := newEmu(t, load(t, "qbittorrent-5.3.1"), 1)
 	a, _ := e.BuildAnnounce(AnnounceParams{InfoHash: specialHash, Port: 1})
 	wantPrefix := "info_hash=%00%20~%80%ffaZ5-_.~!*()%27%2b%25%26&peer_id="
 	if !strings.HasPrefix(a.RawQuery, wantPrefix) {
@@ -253,7 +253,7 @@ func TestEncodeSpecialBytes(t *testing.T) {
 }
 
 func TestOmissionRules(t *testing.T) {
-	qb := load(t, "qbittorrent-5.3.0")
+	qb := load(t, "qbittorrent-5.3.1")
 	tr := load(t, "transmission-4.1.4")
 	has := func(a Announce, name string) bool {
 		for _, kv := range strings.Split(a.RawQuery, "&") {
@@ -346,7 +346,7 @@ func TestOmissionRules(t *testing.T) {
 }
 
 func TestRenewalScopes(t *testing.T) {
-	base := load(t, "qbittorrent-5.3.0")
+	base := load(t, "qbittorrent-5.3.1")
 	ihA, ihB := [20]byte{1}, [20]byte{2}
 	call := func(e *Emulator, ih [20]byte, ev Event) Announce {
 		a, err := e.BuildAnnounce(AnnounceParams{InfoHash: ih, Port: 1, Event: ev})
@@ -403,7 +403,7 @@ func TestRenewalScopes(t *testing.T) {
 }
 
 func TestIdleEviction(t *testing.T) {
-	e, clk := newEmu(t, load(t, "qbittorrent-5.3.0"), 21)
+	e, clk := newEmu(t, load(t, "qbittorrent-5.3.1"), 21)
 	ihA, ihB := [20]byte{1}, [20]byte{2}
 	call := func(ih [20]byte) Announce {
 		a, err := e.BuildAnnounce(AnnounceParams{InfoHash: ih, Port: 1})
@@ -447,7 +447,7 @@ func TestIdleEviction(t *testing.T) {
 func TestCustomIdleTTL(t *testing.T) {
 	clk := clock.NewFake(t0)
 	rng := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // fixed seed on purpose: deterministic tests
-	e, err := New(load(t, "qbittorrent-5.3.0"), clk, rng, Options{IdleTTL: 2 * time.Hour})
+	e, err := New(load(t, "qbittorrent-5.3.1"), clk, rng, Options{IdleTTL: 2 * time.Hour})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -476,7 +476,7 @@ func TestDeterministicWithSeed(t *testing.T) {
 }
 
 func TestConcurrentBuild(t *testing.T) {
-	e, clk := newEmu(t, load(t, "qbittorrent-5.3.0"), 77)
+	e, clk := newEmu(t, load(t, "qbittorrent-5.3.1"), 77)
 	var wg sync.WaitGroup
 	for g := 0; g < 8; g++ {
 		wg.Add(1)
@@ -504,7 +504,7 @@ func TestConcurrentBuild(t *testing.T) {
 }
 
 func TestBuildAnnounceRejectsBadParams(t *testing.T) {
-	e, _ := newEmu(t, load(t, "qbittorrent-5.3.0"), 1)
+	e, _ := newEmu(t, load(t, "qbittorrent-5.3.1"), 1)
 	bad := []AnnounceParams{
 		{Port: -1}, {Port: 70000}, {Uploaded: -1}, {Downloaded: -1}, {Left: -1}, {Event: 9},
 	}
@@ -516,7 +516,7 @@ func TestBuildAnnounceRejectsBadParams(t *testing.T) {
 }
 
 func TestAnnounceHeadersAreCopies(t *testing.T) {
-	e, _ := newEmu(t, load(t, "qbittorrent-5.3.0"), 1)
+	e, _ := newEmu(t, load(t, "qbittorrent-5.3.1"), 1)
 	a, _ := e.BuildAnnounce(AnnounceParams{Port: 1})
 	a.Headers[0].Value = "changed"
 	b, _ := e.BuildAnnounce(AnnounceParams{Port: 1})
@@ -527,7 +527,7 @@ func TestAnnounceHeadersAreCopies(t *testing.T) {
 
 // udp.urlData: libtorrent sends the BEP 41 option, Transmission does not (captures).
 func TestUDPURLDataFlag(t *testing.T) {
-	for name, want := range map[string]bool{"qbittorrent-5.3.0": true, "deluge-2.2.0": true, "transmission-4.1.4": false} {
+	for name, want := range map[string]bool{"qbittorrent-5.3.1": true, "deluge-2.2.0": true, "transmission-4.1.4": false} {
 		p, err := LoadEmbedded(name)
 		if err != nil {
 			t.Fatal(err)

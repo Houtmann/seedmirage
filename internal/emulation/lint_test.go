@@ -58,19 +58,19 @@ func TestLintRules(t *testing.T) {
 		wantLevel string
 		wantCode  string
 	}{
-		{"invalid", "qbittorrent-5.3.0", func(p *Profile) { p.Source = "bogus" }, LevelError, CodeInvalid},
-		{"host header", "qbittorrent-5.3.0", func(p *Profile) { p.Headers = append(p.Headers, Header{"Host", "x"}) }, LevelError, CodeHostHeader},
-		{"duplicate param", "qbittorrent-5.3.0", func(p *Profile) { p.Query = append(p.Query, Param{Name: "port", Value: "1"}) }, LevelError, CodeDuplicateParam},
-		{"no user-agent", "qbittorrent-5.3.0", func(p *Profile) { dropHeader(p, "User-Agent") }, LevelWarn, CodeNoUserAgent},
-		{"ua version", "qbittorrent-5.3.0", func(p *Profile) { setHeader(p, "User-Agent", "qBittorrent/4.6.7") }, LevelError, CodeUAVersion},
-		{"qb prefix", "qbittorrent-5.3.0", func(p *Profile) { p.PeerID.Prefix = "-qB4670-" }, LevelError, CodePeerIDPrefix},
+		{"invalid", "qbittorrent-5.3.1", func(p *Profile) { p.Source = "bogus" }, LevelError, CodeInvalid},
+		{"host header", "qbittorrent-5.3.1", func(p *Profile) { p.Headers = append(p.Headers, Header{"Host", "x"}) }, LevelError, CodeHostHeader},
+		{"duplicate param", "qbittorrent-5.3.1", func(p *Profile) { p.Query = append(p.Query, Param{Name: "port", Value: "1"}) }, LevelError, CodeDuplicateParam},
+		{"no user-agent", "qbittorrent-5.3.1", func(p *Profile) { dropHeader(p, "User-Agent") }, LevelWarn, CodeNoUserAgent},
+		{"ua version", "qbittorrent-5.3.1", func(p *Profile) { setHeader(p, "User-Agent", "qBittorrent/4.6.7") }, LevelError, CodeUAVersion},
+		{"qb prefix", "qbittorrent-5.3.1", func(p *Profile) { p.PeerID.Prefix = "-qB4670-" }, LevelError, CodePeerIDPrefix},
 		{"transmission prefix", "transmission-3.00", func(p *Profile) { p.PeerID.Prefix = "-TR4140-" }, LevelError, CodePeerIDPrefix},
 		{"deluge prefix", "deluge-2.2.0", func(p *Profile) { p.PeerID.Prefix = "-DE210s-" }, LevelError, CodePeerIDPrefix},
-		{"numwant", "qbittorrent-5.3.0", func(p *Profile) { p.Numwant["started"] = 50 }, LevelWarn, CodeNumwant},
-		{"accept-encoding other", "qbittorrent-5.3.0", func(p *Profile) { setHeader(p, "Accept-Encoding", "gzip, deflate") }, LevelWarn, CodeAcceptEncoding},
+		{"numwant", "qbittorrent-5.3.1", func(p *Profile) { p.Numwant["started"] = 50 }, LevelWarn, CodeNumwant},
+		{"accept-encoding other", "qbittorrent-5.3.1", func(p *Profile) { setHeader(p, "Accept-Encoding", "gzip, deflate") }, LevelWarn, CodeAcceptEncoding},
 		{"accept-encoding absent", "transmission-4.1.4", func(p *Profile) { dropHeader(p, "Accept-Encoding") }, LevelWarn, CodeAcceptEncoding},
-		{"accept-decode", "qbittorrent-5.3.0", func(p *Profile) { setHeader(p, "Accept-Encoding", "gzip, br;q=0.5") }, LevelWarn, CodeAcceptDecode},
-		{"outdated", "qbittorrent-5.3.0", func(p *Profile) { p.Version, p.Name = "1.0.0", "qbittorrent-1.0.0" }, LevelWarn, CodeOutdated},
+		{"accept-decode", "qbittorrent-5.3.1", func(p *Profile) { setHeader(p, "Accept-Encoding", "gzip, br;q=0.5") }, LevelWarn, CodeAcceptDecode},
+		{"outdated", "qbittorrent-5.3.1", func(p *Profile) { p.Version, p.Name = "1.0.0", "qbittorrent-1.0.0" }, LevelWarn, CodeOutdated},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -90,14 +90,14 @@ func TestLintAcceptEncodingNotSentByFamily(t *testing.T) {
 	tr := old
 	tr.acceptEncoding = ""
 	families["qbittorrent"] = tr
-	fs := Lint(freshProfile(t, "qbittorrent-5.3.0"))
+	fs := Lint(freshProfile(t, "qbittorrent-5.3.1"))
 	if !hasFinding(fs, LevelWarn, CodeAcceptEncoding) {
 		t.Errorf("findings = %v", fs)
 	}
 }
 
 func TestLintSpecificRulesReplaceInvalid(t *testing.T) {
-	p := freshProfile(t, "qbittorrent-5.3.0")
+	p := freshProfile(t, "qbittorrent-5.3.1")
 	p.Headers = append(p.Headers, Header{"host", "x"})
 	if fs := Lint(p); hasFinding(fs, LevelError, CodeInvalid) {
 		t.Errorf("Validate repeats the same defect: %v", fs)
@@ -146,7 +146,7 @@ func TestLintData(t *testing.T) {
 }
 
 func TestLintHostPlacement(t *testing.T) {
-	p := freshProfile(t, "qbittorrent-5.3.0")
+	p := freshProfile(t, "qbittorrent-5.3.1")
 	p.Headers = slices.Insert(p.Headers, 1, Header{"Host", HostPlaceholder})
 	if fs := Lint(p); hasFinding(fs, LevelError, CodeHostHeader) || hasFinding(fs, LevelError, CodeInvalid) {
 		t.Errorf("Host {host} must be allowed: %v", fs)
@@ -158,7 +158,7 @@ func TestLintHostPlacement(t *testing.T) {
 }
 
 func TestLintTiming(t *testing.T) {
-	p := freshProfile(t, "qbittorrent-5.3.0")
+	p := freshProfile(t, "qbittorrent-5.3.1")
 	if p.Timing == nil || p.Timing.MinIntervalSeconds != 300 {
 		t.Fatalf("embedded profile without its timing block: %+v", p.Timing)
 	}
@@ -169,14 +169,14 @@ func TestLintTiming(t *testing.T) {
 		"negative jitter":   {JitterSeconds: &neg},
 		"default under min": {MinIntervalSeconds: 300, DefaultIntervalSeconds: 100},
 	} {
-		q := freshProfile(t, "qbittorrent-5.3.0")
+		q := freshProfile(t, "qbittorrent-5.3.1")
 		q.Timing = tm
 		if fs := Lint(q); !hasFinding(fs, LevelError, CodeInvalid) {
 			t.Errorf("%s: no error: %v", name, fs)
 		}
 	}
 	// A block is optional and round-trips through LintData.
-	q := freshProfile(t, "qbittorrent-5.3.0")
+	q := freshProfile(t, "qbittorrent-5.3.1")
 	q.Timing = nil
 	data, _ := json.Marshal(q)
 	if fs := LintData(data); HasError(fs) {

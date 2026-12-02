@@ -75,23 +75,23 @@ func hasHeader(p ProfilePreview, name string) bool {
 
 func TestImportProfile(t *testing.T) {
 	e, clients := newProfilesEngine(t, nil)
-	base, err := emulation.EmbeddedData("qbittorrent-5.3.0")
+	base, err := emulation.EmbeddedData("qbittorrent-5.3.1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	valid := strings.NewReplacer("5.3.0", "5.3.1", "-qB5300-", "-qB5310-").Replace(string(base))
+	valid := strings.NewReplacer("5.3.1", "5.3.2", "-qB5310-", "-qB5320-").Replace(string(base))
 	name, err := e.ImportProfile([]byte(valid))
-	if err != nil || name != "qbittorrent-5.3.1" {
+	if err != nil || name != "qbittorrent-5.3.2" {
 		t.Fatalf("import = %q, %v", name, err)
 	}
-	got, err := os.ReadFile(filepath.Join(clients, "qbittorrent-5.3.1.json")) //nolint:gosec // test
+	got, err := os.ReadFile(filepath.Join(clients, "qbittorrent-5.3.2.json")) //nolint:gosec // test
 	if err != nil || string(got) != valid {
 		t.Fatalf("file not written: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(clients, ".embedded.json")); err == nil {
 		t.Error("manifest touched")
 	}
-	if _, err := e.ProfilePreview("qbittorrent-5.3.1"); err != nil {
+	if _, err := e.ProfilePreview("qbittorrent-5.3.2"); err != nil {
 		t.Errorf("imported profile unusable: %v", err)
 	}
 	// Never overwritten.
@@ -103,7 +103,7 @@ func TestImportProfile(t *testing.T) {
 		"not json":     "{",
 		"unknown key":  `{"schema":1,"bogus":true}`,
 		"empty":        "",
-		"bad name":     strings.Replace(valid, `"qbittorrent-5.3.1"`, `"../evil"`, 1),
+		"bad name":     strings.Replace(valid, `"qbittorrent-5.3.2"`, `"../evil"`, 1),
 		"oversized":    strings.Repeat(" ", MaxProfileSize+1),
 		"wrong schema": strings.Replace(valid, `"schema": 1`, `"schema": 2`, 1),
 	} {
@@ -151,7 +151,7 @@ func TestProfileChoicesNewest(t *testing.T) {
 			newest[c.Family] = c.Version
 		}
 	}
-	if newest["qbittorrent"] != "5.3.0" || newest["transmission"] != "4.1.4" {
+	if newest["qbittorrent"] != "5.3.1" || newest["transmission"] != "4.1.4" {
 		t.Errorf("newest = %v", newest)
 	}
 }

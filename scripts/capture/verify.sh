@@ -30,10 +30,10 @@ COMPOSE_FILE=deploy/capture/docker-compose.yml
 # default_version <client>: version of the embedded profile (the one to verify).
 default_version() {
   case "$1" in
-    qbittorrent) echo "${QBITTORRENT_VERSION:-5.3.0}" ;;
+    qbittorrent) echo "${QBITTORRENT_VERSION:-5.3.1}" ;;
     transmission) echo "${TRANSMISSION_VERSION:-4.1.4}" ;;
     deluge) echo "${DELUGE_VERSION:-2.2.0}" ;;
-    rtorrent) echo "${RTORRENT_VERSION:-0.16.28}" ;;
+    rtorrent) echo "${RTORRENT_VERSION:-0.16.29}" ;;
     *) return 1 ;;
   esac
 }
@@ -61,7 +61,7 @@ export_tags() {
         case "$v" in 3.*) export TRANSMISSION_TAG="version-$v-r8" ;; *) export TRANSMISSION_TAG="$v" ;; esac
       fi ;;
     deluge) export DELUGE_TAG="${DELUGE_TAG:-$(default_version deluge)}" ;;
-    rtorrent) : ;; # no image for 0.16.28: the compose default (0.16.25) applies unless RTORRENT_TAG is set
+    rtorrent) : ;; # no image for 0.16.29: the compose default (0.16.25) applies unless RTORRENT_TAG is set
   esac
 }
 

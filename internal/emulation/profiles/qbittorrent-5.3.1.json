@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "name": "qbittorrent-5.3.0",
+  "name": "qbittorrent-5.3.1",
   "family": "qbittorrent",
-  "version": "5.3.0",
-  "released": "2026-10-19",
+  "version": "5.3.1",
+  "released": "2026-11-24",
   "source": "manual",
-  "notes": "qBittorrent 5.3.0 with libtorrent 2.0.x (RC_2_0 branch; tag v2.0.15 read, qBittorrent's INSTALL file states 2.0.10 - 2.0.x). The released date is that of the commit tagged release-5.3.0, not necessarily the publication date. Not reproduced: libtorrent's announce by local listen address. ipv4/ipv6: libtorrent puts the local listen address there, for private torrents only; here PublicIP (approximation). ip: sent only if the announce_ip option is set, which PublicIP represents. corrupt=0 and redundant=0: a simulated seed receives no data. Verified by capture on 2026-11-19: real qBittorrent 5.3.0 (image lscr.io/linuxserver/qbittorrent:5.3.0, libtorrent 2.1.2 according to the image log), 24 HTTP announces and 8 UDP, fixtures in internal/emulation/testdata/captures/qbittorrent-5.3.0: no difference (query, headers, encoding, UDP with BEP 41 option). The key changes when the client restarts (torrent scope confirmed).",
+  "notes": "qBittorrent 5.3.1 with libtorrent 2.0.x (RC_2_0 branch; tag v2.0.15 read, qBittorrent's INSTALL file states 2.0.10 - 2.0.x; libtorrent v2.0.16 exists but its changes to src/http_connection.cpp, src/torrent.cpp, src/escape_string.cpp and src/string_util.cpp do not touch the announce). Written from the source diff release-5.3.0...release-5.3.1: no announce-relevant change (only the version number; the other changes are bug fixes in resume data storage, search, WebUI and file renaming, and the default request_queue_size with libtorrent >= 2.1.3), so the announce is that of the 5.3.0 profile. The released date is that of the commit tagged release-5.3.1. Not reproduced: libtorrent's announce by local listen address. ipv4/ipv6: libtorrent puts the local listen address there, for private torrents only; here PublicIP (approximation). ip: sent only if the announce_ip option is set, which PublicIP represents. corrupt=0 and redundant=0: a simulated seed receives no data. Not captured: version 5.3.1 itself; the capture of 5.3.0 (internal/emulation/testdata/captures/qbittorrent-5.3.1, a capture of 5.3.0) showed no difference with the same query, headers and encoding. The key changes when the client restarts (torrent scope confirmed on 5.3.0).",
   "references": [
     {"url": "https://github.com/arvidn/libtorrent/blob/v2.0.15/src/http_tracker_connection.cpp#L123-L154", "note": "fixed order and values of the query: info_hash, peer_id, port, uploaded, downloaded, left, corrupt, key (%08X, uppercase), event, numwant, compact=1, no_peer_id=1; event names completed/started/stopped"},
     {"url": "https://github.com/arvidn/libtorrent/blob/v2.0.15/src/http_tracker_connection.cpp#L156-L170", "note": "rest of the query: supportcrypto=1 (in_enc_policy != disabled and announce_crypto_support), redundant=<n> (report_redundant_bytes), trackerid (escaped)"},
@@ -23,15 +23,15 @@
     {"url": "https://github.com/arvidn/libtorrent/blob/v2.0.15/src/torrent.cpp#L3166-L3190", "note": "ipv4/ipv6: outside anonymous mode and for a private torrent only, addresses of the non-local listen sockets"},
     {"url": "https://github.com/arvidn/libtorrent/blob/v2.0.15/src/torrent.cpp#L3193-L3194", "note": "numwant = 0 for stopped, otherwise the num_want setting"},
     {"url": "https://github.com/arvidn/libtorrent/blob/v2.0.15/src/settings_pack.cpp#L273", "note": "num_want = 200 by default (qBittorrent does not change it)"},
-    {"url": "https://github.com/qbittorrent/qBittorrent/blob/release-5.3.0/src/base/bittorrent/sessionimpl.cpp#L1806-L1811", "note": "peer_fingerprint = generate_fingerprint(PEER_ID, 5, 3, 0, 0) i.e. -qB5300-; user_agent = USER_AGENT"},
-    {"url": "https://github.com/qbittorrent/qBittorrent/blob/release-5.3.0/src/base/bittorrent/sessionimpl.cpp#L133-L134", "note": "PEER_ID = qB, USER_AGENT = qBittorrent/ + QBT_VERSION_2 (5.3.0)"},
-    {"url": "https://github.com/qbittorrent/qBittorrent/blob/release-5.3.0/src/base/version.h.in#L31-L47", "note": "version 5.3.0, QBT_VERSION_BUILD 0, empty status (stable)"},
+    {"url": "https://github.com/qbittorrent/qBittorrent/blob/release-5.3.1/src/base/bittorrent/sessionimpl.cpp#L1810-L1815", "note": "peer_fingerprint = generate_fingerprint(PEER_ID, 5, 3, 0, 0) i.e. -qB5310-; user_agent = USER_AGENT"},
+    {"url": "https://github.com/qbittorrent/qBittorrent/blob/release-5.3.1/src/base/bittorrent/sessionimpl.cpp#L133-L134", "note": "PEER_ID = qB, USER_AGENT = qBittorrent/ + QBT_VERSION_2 (5.3.1)"},
+    {"url": "https://github.com/qbittorrent/qBittorrent/blob/release-5.3.1/src/base/version.h.in#L31-L47", "note": "version 5.3.1, QBT_VERSION_BUILD 0, empty status (stable)"},
     {"url": "https://github.com/arvidn/libtorrent/blob/v2.0.15/src/fingerprint.cpp#L42-L75", "note": "generate_fingerprint: dash, 2 letters, 4 version characters (0-9 then A-Z), dash"},
     {"url": "https://github.com/arvidn/libtorrent/blob/v2.0.15/src/torrent.cpp#L3589-L3617", "note": "torrent::tracker_response: next_announce = now + max(interval, min_announce_interval), min_announce = now + min_interval; no jitter added"},
     {"url": "https://github.com/arvidn/libtorrent/blob/v2.0.15/src/settings_pack.cpp#L306", "note": "min_announce_interval = 5 * 60 by default"}
   ],
   "peerId": {
-    "prefix": "-qB5300-",
+    "prefix": "-qB5310-",
     "suffix": "[0-9A-Za-z_.!~*()-]{12}",
     "renewal": {"scope": "torrent"}
   },
@@ -61,7 +61,7 @@
     {"name": "ipv6", "value": "{ipv6}", "omit": ["public-torrent", "no-ipv6"]}
   ],
   "headers": [
-    {"name": "User-Agent", "value": "qBittorrent/5.3.0"},
+    {"name": "User-Agent", "value": "qBittorrent/5.3.1"},
     {"name": "Accept-Encoding", "value": "gzip"},
     {"name": "Connection", "value": "close"}
   ],

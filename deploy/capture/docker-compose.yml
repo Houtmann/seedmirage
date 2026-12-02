@@ -30,7 +30,7 @@ services:
   qbittorrent:
     <<: *client
     profiles: ["qbittorrent"]
-    image: lscr.io/linuxserver/qbittorrent:${QBITTORRENT_TAG:-5.3.0}   # 4.6.7 : QBITTORRENT_TAG=4.6.7-libtorrentv1
+    image: lscr.io/linuxserver/qbittorrent:${QBITTORRENT_TAG:-5.3.1}   # 4.6.7 : QBITTORRENT_TAG=4.6.7-libtorrentv1
     environment:
       <<: *env
       WEBUI_PORT: "8080"

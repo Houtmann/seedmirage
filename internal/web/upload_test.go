@@ -35,7 +35,7 @@ func newUpEnv(t *testing.T) *upEnv {
 		}
 	}
 	cfg := config.Defaults()
-	cfg.Profile = "qbittorrent-5.3.0"
+	cfg.Profile = "qbittorrent-5.3.1"
 	cfg.Port = 50000
 	eng, err := engine.New(engine.Options{Config: cfg, TorrentsDir: e.dir, ArchiveDir: e.ar, ClientsDir: filepath.Join(root, "clients")})
 	if err != nil {

@@ -1,8 +1,0 @@
-# Capture made with rTorrent 0.16.25 (image crazymax/rtorrent-rutorrent:5.3.18-0.16.25, no 0.16.28 published);
-# the embedded profile is the 0.16.28 one. Expected differences, all justified by the source code:
-# User-Agent rtorrent/<version> and peer_id prefix -lt101x- (x = libtorrent version: 0x19 = 25, 0x1C = 28).
-headers.User-Agent
-query.peer_id
-udp.peer_id
-# Accept-Encoding: value of the image's libcurl (Alpine: deflate, gzip, br, zstd); the profile keeps deflate, gzip.
-headers.Accept-Encoding

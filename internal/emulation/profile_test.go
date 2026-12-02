@@ -9,7 +9,7 @@ import (
 
 func baseJSON(t *testing.T) []byte {
 	t.Helper()
-	data, err := os.ReadFile("profiles/qbittorrent-5.3.0.json")
+	data, err := os.ReadFile("profiles/qbittorrent-5.3.1.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,13 +130,13 @@ func TestKeyVariableNeedsKeyOrOmission(t *testing.T) {
 }
 
 func TestPrefixHex(t *testing.T) {
-	p := variant(t, load(t, "qbittorrent-5.3.0"), func(p *Profile) {
+	p := variant(t, load(t, "qbittorrent-5.3.1"), func(p *Profile) {
 		p.PeerID.Prefix = ""
-		p.PeerID.PrefixHex = "2d7142" + "3533" + "30302d" // -qB5300-
+		p.PeerID.PrefixHex = "2d7142" + "3533" + "31302d" // -qB5310-
 	})
 	e, _ := newEmu(t, p, 1)
 	a, err := e.BuildAnnounce(AnnounceParams{Port: 1})
-	if err != nil || !strings.HasPrefix(string(a.PeerID), "-qB5300-") {
+	if err != nil || !strings.HasPrefix(string(a.PeerID), "-qB5310-") {
 		t.Errorf("%q %v", a.PeerID, err)
 	}
 }

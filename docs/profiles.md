@@ -54,7 +54,7 @@ announce after it is `ttlHours` hours old) and `ttlPublicOnly` (private torrents
 
 | Scope | Behavior | Clients that use it |
 |---|---|---|
-| `torrent` | One value per torrent, stable as long as the torrent state is kept: the life of the process, or until eviction after `IdleTTL` (24 h by default) without an announce. A repeated `started` does not renew it (a real client keeps the torrent object across pause and resume). | qBittorrent 4.6.7 and 5.3.0 (peer_id: `torrent.cpp`; key: `tracker_key()`), Deluge 2.2.0, Transmission 4.1.4 and 3.00 (peer_id), rTorrent 0.16.28 (peer_id and key) |
+| `torrent` | One value per torrent, stable as long as the torrent state is kept: the life of the process, or until eviction after `IdleTTL` (24 h by default) without an announce. A repeated `started` does not renew it (a real client keeps the torrent object across pause and resume). | qBittorrent 4.6.7 and 5.3.1 (peer_id: `torrent.cpp`; key: `tracker_key()`), Deluge 2.2.0, Transmission 4.1.4 and 3.00 (peer_id), rTorrent 0.16.29 (peer_id and key) |
 | `process` | One value for the whole process, shared by all torrents. | Transmission 3.00 (key: `tr_announcer`); available for captures. |
 | `session` | One value per torrent, renewed at every `started` announce. | No client studied so far; available for captures. |
 
@@ -126,12 +126,12 @@ Each profile cites the client's source code (tag, file, lines) in `references`; 
 
 | Family | Version | Release date | Source code cited |
 |---|---|---|---|
-| qbittorrent | 5.3.0 | 2026-10-19 | qBittorrent `release-5.3.0` + libtorrent `v2.0.15` |
+| qbittorrent | 5.3.1 | 2026-11-24 | qBittorrent `release-5.3.1` + libtorrent `v2.0.15` |
 | qbittorrent | 4.6.7 | 2024-09-16 | qBittorrent `release-4.6.7` + libtorrent `v1.2.20` (announce identical to 2.0.15) |
 | transmission | 4.1.4 | 2026-10-22 | Transmission `4.1.4` |
 | transmission | 3.00 | 2020-05-22 | Transmission `3.00` |
 | deluge | 2.2.0 | 2025-04-28 | Deluge `deluge-2.2.0` + libtorrent `v2.0.15` (User-Agent: `lt.__version__` = 2.0.15.0 assumed) |
-| rtorrent | 0.16.28 | 2026-11-11 | libtorrent (rakshasa) `v0.16.28` + rTorrent `v0.16.28` |
+| rtorrent | 0.16.29 | 2026-11-26 | libtorrent (rakshasa) `v0.16.29` + rTorrent `v0.16.29` |
 
 ### Verification by capture
 
@@ -144,12 +144,12 @@ the announces and anonymized (public IP replaced by `192.0.2.10`), are in `inter
 
 | Profile | Captured client (Docker image) | Result |
 |---|---|---|
-| qbittorrent-5.3.0 | qBittorrent 5.3.0, libtorrent 2.1.2 (`lscr.io/linuxserver/qbittorrent:5.3.0`) | identical, HTTP and UDP |
+| qbittorrent-5.3.1 | qBittorrent 5.3.0, libtorrent 2.1.2 (`lscr.io/linuxserver/qbittorrent:5.3.0`; 5.3.1 differs only by its version number for the announce, see the profile notes) | identical apart from versions (`User-Agent`, peer_id prefix `-qB5300-`), HTTP and UDP |
 | qbittorrent-4.6.7 | qBittorrent 4.6.7, libtorrent 1.2.19 (`lscr.io/linuxserver/qbittorrent:4.6.7-libtorrentv1`) | identical, HTTP and UDP |
 | transmission-4.1.4 | Transmission 4.1.4 (`lscr.io/linuxserver/transmission:4.1.4`) | **fixed**: `ip` removed (only `ipv4`/`ipv6`), UDP without the BEP 41 option, UDP `num_want` 0 for `stopped`; only remaining difference: `Accept-Encoding` |
 | transmission-3.00 | Transmission 3.00 (`lscr.io/linuxserver/transmission:version-3.00-r8`) | identical (UDP without the BEP 41 option); only difference: `Accept-Encoding` |
 | deluge-2.2.0 | Deluge 2.2.0 (`lscr.io/linuxserver/deluge:2.2.0`) | identical; only difference: libtorrent version in the `User-Agent` (2.0.13.0 in the image) |
-| rtorrent-0.16.28 | rTorrent **0.16.25** (`crazymax/rtorrent-rutorrent:5.3.18-0.16.25`, no 0.16.28 image) | identical apart from versions (`User-Agent`, peer_id prefix `-lt1019-`, justified by the source code); UDP without the BEP 41 option |
+| rtorrent-0.16.29 | rTorrent **0.16.25** (`crazymax/rtorrent-rutorrent:5.3.18-0.16.25`, no 0.16.29 image) | identical apart from versions (`User-Agent`, peer_id prefix `-lt1019-`, justified by the source code); UDP without the BEP 41 option |
 
 Difference shared by Transmission and rTorrent: the `Accept-Encoding` value comes from the libcurl compiled into the client
 (`deflate, gzip, br, zstd` with the Alpine images'). The profiles keep `deflate, gzip` because seedmirage's HTTP client does not
@@ -191,7 +191,7 @@ Writes are atomic (temporary file then rename). A profile removed from the embed
 ## Go API
 
 ```go
-p, _ := emulation.LoadEmbedded("qbittorrent-5.3.0") // or emulation.Parse(data)
+p, _ := emulation.LoadEmbedded("qbittorrent-5.3.1") // or emulation.Parse(data)
 e, _ := emulation.New(p, clk, rng, emulation.Options{})
 a, _ := e.BuildAnnounce(emulation.AnnounceParams{
     InfoHash: ih, Port: 51413, Uploaded: u, Downloaded: d, Left: 0,

@@ -1,0 +1,6 @@
+# Capture made with qBittorrent 5.3.0 (image lscr.io/linuxserver/qbittorrent:5.3.0); the embedded profile is the 5.3.1 one.
+# The source diff release-5.3.0...release-5.3.1 shows no announce change, so the only expected differences are the version
+# numbers: User-Agent qBittorrent/<version> and the peer_id prefix -qB<version>-.
+headers.User-Agent
+query.peer_id
+udp.peer_id

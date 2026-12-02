@@ -31,7 +31,7 @@ func TestCaptureListenWarning(t *testing.T) {
 // embedded profile): the profile and the report are written, the lint is clean.
 func TestCaptureInferOnly(t *testing.T) {
 	dir := t.TempDir()
-	prof, err := emulation.LoadEmbedded("qbittorrent-5.3.0")
+	prof, err := emulation.LoadEmbedded("qbittorrent-5.3.1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,10 +68,10 @@ func TestCaptureInferOnly(t *testing.T) {
 	if code := run([]string{"capture", "--infer-only", "--out", dir}, &out, &errb); code != 0 {
 		t.Fatalf("code = %d\nstdout: %s\nstderr: %s", code, out.String(), errb.String())
 	}
-	if !strings.Contains(out.String(), "Profile:") || !strings.Contains(out.String(), "qbittorrent-5.3.0.json") {
+	if !strings.Contains(out.String(), "Profile:") || !strings.Contains(out.String(), "qbittorrent-5.3.1.json") {
 		t.Errorf("stdout = %q", out.String())
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "qbittorrent-5.3.0.json")) //nolint:gosec // dossier temporaire du test
+	data, err := os.ReadFile(filepath.Join(dir, "qbittorrent-5.3.1.json")) //nolint:gosec // dossier temporaire du test
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestCaptureInferOnly(t *testing.T) {
 	// --compare: the same profile matches (exit 0), another one differs (exit 1, field by field).
 	out.Reset()
 	errb.Reset()
-	if code := run([]string{"capture", "--compare", "qbittorrent-5.3.0", "--out", dir}, &out, &errb); code != 0 {
+	if code := run([]string{"capture", "--compare", "qbittorrent-5.3.1", "--out", dir}, &out, &errb); code != 0 {
 		t.Fatalf("compare same profile: code = %d\nstdout: %s\nstderr: %s", code, out.String(), errb.String())
 	}
 	out.Reset()
@@ -94,14 +94,14 @@ func TestCaptureInferOnly(t *testing.T) {
 	}
 	// --update-profile writes a candidate, once.
 	out.Reset()
-	if code := run([]string{"capture", "--compare", "qbittorrent-5.3.0", "--update-profile", "--out", dir}, &out, &errb); code != 0 {
+	if code := run([]string{"capture", "--compare", "qbittorrent-5.3.1", "--update-profile", "--out", dir}, &out, &errb); code != 0 {
 		t.Fatalf("update-profile: code = %d\n%s%s", code, out.String(), errb.String())
 	}
-	if _, err := os.Stat(filepath.Join(dir, "qbittorrent-5.3.0.candidate.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, "qbittorrent-5.3.1.candidate.json")); err != nil {
 		t.Errorf("candidate missing: %v", err)
 	}
 	errb.Reset()
-	if code := run([]string{"capture", "--compare", "qbittorrent-5.3.0", "--update-profile", "--out", dir}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "candidate") {
+	if code := run([]string{"capture", "--compare", "qbittorrent-5.3.1", "--update-profile", "--out", dir}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "candidate") {
 		t.Errorf("second update-profile: code = %d, stderr = %s", code, errb.String())
 	}
 	if code := run([]string{"capture", "--update-profile", "--out", dir}, &out, &errb); code != exitUsage {

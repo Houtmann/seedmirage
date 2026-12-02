@@ -83,7 +83,7 @@ func EmbeddedData(name string) ([]byte, error) {
 	return data, nil
 }
 
-// LoadEmbedded loads and validates an embedded profile (e.g. "qbittorrent-5.3.0").
+// LoadEmbedded loads and validates an embedded profile (e.g. "qbittorrent-5.3.1").
 func LoadEmbedded(name string) (*Profile, error) {
 	data, err := EmbeddedData(name)
 	if err != nil {

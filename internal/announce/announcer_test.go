@@ -724,7 +724,7 @@ func TestEventsRedactTrackerURL(t *testing.T) {
 
 // TestHTTPIntegrationTrackerID checks the full chain Emulator -> HTTPClient -> fake tracker.
 func TestHTTPIntegrationTrackerID(t *testing.T) {
-	prof, err := emulation.LoadEmbedded("qbittorrent-5.3.0")
+	prof, err := emulation.LoadEmbedded("qbittorrent-5.3.1")
 	if err != nil {
 		t.Fatal(err)
 	}

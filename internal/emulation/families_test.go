@@ -70,7 +70,7 @@ func TestEmbeddedSortedByFamilyThenVersion(t *testing.T) {
 
 func TestLatestEmbedded(t *testing.T) {
 	got, err := LatestEmbedded("qbittorrent")
-	if err != nil || got != "qbittorrent-5.3.0" {
+	if err != nil || got != "qbittorrent-5.3.1" {
 		t.Errorf("LatestEmbedded(qbittorrent) = %q, %v", got, err)
 	}
 	got, err = LatestEmbedded("transmission")
@@ -100,9 +100,9 @@ func TestEmbeddedProfilesAreDocumented(t *testing.T) {
 }
 
 func TestQBittorrent46MatchesLibtorrentLayout(t *testing.T) {
-	// Same query and headers as 5.3.0 (libtorrent 1.2.20 = 2.0.15 for
+	// Same query and headers as 5.3.1 (libtorrent 1.2.20 = 2.0.15 for
 	// the announce): only the prefix and the User-Agent differ.
-	old, cur := load(t, "qbittorrent-4.6.7"), load(t, "qbittorrent-5.3.0")
+	old, cur := load(t, "qbittorrent-4.6.7"), load(t, "qbittorrent-5.3.1")
 	if len(old.Query) != len(cur.Query) {
 		t.Fatalf("%d parameters versus %d", len(old.Query), len(cur.Query))
 	}
@@ -201,7 +201,7 @@ func TestTransmission300(t *testing.T) {
 }
 
 func TestRTorrent(t *testing.T) {
-	p := load(t, "rtorrent-0.16.28")
+	p := load(t, "rtorrent-0.16.29")
 	e, _ := newEmu(t, p, 51)
 	keyRe := regexp.MustCompile(`&key=[0-7][0-9a-f]{7}&`)
 	var sawHigh bool
@@ -214,7 +214,7 @@ func TestRTorrent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !bytes.HasPrefix(a.PeerID, []byte("-lt101C-")) || len(a.PeerID) != PeerIDLen {
+		if !bytes.HasPrefix(a.PeerID, []byte("-lt101D-")) || len(a.PeerID) != PeerIDLen {
 			t.Fatalf("peer_id %q", a.PeerID)
 		}
 		for _, c := range a.PeerID[8:] {
@@ -244,7 +244,7 @@ func TestRTorrent(t *testing.T) {
 // --- capabilities added to the format: per-parameter encoding, peer_id TTL, numwant -1
 
 func TestPerParamEncodingOverride(t *testing.T) {
-	p := variant(t, load(t, "qbittorrent-5.3.0"), func(p *Profile) {
+	p := variant(t, load(t, "qbittorrent-5.3.1"), func(p *Profile) {
 		// info_hash encoded in uppercase, the rest of the profile stays lowercase.
 		p.Query[0].Encoding = &Encoding{Keep: "-", Hex: "upper"}
 	})
@@ -257,7 +257,7 @@ func TestPerParamEncodingOverride(t *testing.T) {
 		t.Errorf("query : %s", a.RawQuery)
 	}
 
-	bad := variant(t, load(t, "qbittorrent-5.3.0"), func(*Profile) {})
+	bad := variant(t, load(t, "qbittorrent-5.3.1"), func(*Profile) {})
 	bad.Query[0].Encoding = &Encoding{Keep: "", Hex: "mixed"}
 	bad.c = nil
 	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "encoding.hex") {
@@ -316,7 +316,7 @@ func TestRenewalTTLAppliesToPrivateWhenNotPublicOnly(t *testing.T) {
 
 func TestNumwantMinusOneAccepted(t *testing.T) {
 	// -1 is accepted (rTorrent): the numwant parameter, when it exists, is -1.
-	p := variant(t, load(t, "qbittorrent-5.3.0"), func(p *Profile) { p.Numwant["started"] = -1 })
+	p := variant(t, load(t, "qbittorrent-5.3.1"), func(p *Profile) { p.Numwant["started"] = -1 })
 	e, _ := newEmu(t, p, 1)
 	a, err := e.BuildAnnounce(AnnounceParams{Port: 1, Event: EventStarted})
 	if err != nil || a.Numwant != -1 || !strings.Contains(a.RawQuery, "&numwant=-1&") {

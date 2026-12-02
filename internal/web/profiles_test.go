@@ -49,7 +49,7 @@ func newProfEnv(t *testing.T) *profEnv {
 	}
 	rel := &fakeReleases{}
 	cfg := config.Defaults()
-	cfg.Profile = "qbittorrent-5.3.0"
+	cfg.Profile = "qbittorrent-5.3.1"
 	cfg.Port = 50000
 	eng, err := engine.New(engine.Options{
 		Config: cfg, TorrentsDir: filepath.Join(root, "t"), ArchiveDir: filepath.Join(root, "a"),
@@ -111,12 +111,12 @@ func TestProfilesPageListsBadges(t *testing.T) {
 		t.Fatalf("status %d", w.Code)
 	}
 	body := w.Body.String()
-	for _, want := range []string{"qBittorrent", "Transmission", "Deluge", "rTorrent", "5.3.0", "4.6.7", "actif", "plus récent", "/profiles/qbittorrent-5.3.0", "/profiles/qbittorrent-4.6.7/use"} {
+	for _, want := range []string{"qBittorrent", "Transmission", "Deluge", "rTorrent", "5.3.1", "4.6.7", "actif", "plus récent", "/profiles/qbittorrent-5.3.1", "/profiles/qbittorrent-4.6.7/use"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}
 	}
-	if strings.Contains(body, "/profiles/qbittorrent-5.3.0/use") {
+	if strings.Contains(body, "/profiles/qbittorrent-5.3.1/use") {
 		t.Error("the active profile must not offer « utiliser »")
 	}
 	if n := strings.Count(body, "plus récent"); n != 4 {
@@ -149,7 +149,7 @@ func TestProfileDetailPreview(t *testing.T) {
 			t.Errorf("%s: no JSON", name)
 		}
 	}
-	for _, name := range []string{"nope", "..%2Fetc%2Fpasswd", "qbittorrent-5.3.0.json"} {
+	for _, name := range []string{"nope", "..%2Fetc%2Fpasswd", "qbittorrent-5.3.1.json"} {
 		if w := e.do("GET", "/profiles/"+name, "", nil, false); w.Code != http.StatusNotFound {
 			t.Errorf("%s: status %d", name, w.Code)
 		}
@@ -161,7 +161,7 @@ func TestProfileUse(t *testing.T) {
 	if w := e.do("POST", "/profiles/transmission-4.1.4/use", "", nil, false); w.Code != http.StatusForbidden {
 		t.Fatalf("no csrf: %d", w.Code)
 	}
-	if got := e.eng.Snapshot().Config.Profile; got != "qbittorrent-5.3.0" {
+	if got := e.eng.Snapshot().Config.Profile; got != "qbittorrent-5.3.1" {
 		t.Fatalf("profile changed without csrf: %s", got)
 	}
 	w := e.do("POST", "/profiles/transmission-4.1.4/use", "", nil, true)
@@ -188,11 +188,11 @@ func TestProfileUse(t *testing.T) {
 
 func TestProfileImport(t *testing.T) {
 	e := newProfEnv(t)
-	base, err := emulation.EmbeddedData("qbittorrent-5.3.0")
+	base, err := emulation.EmbeddedData("qbittorrent-5.3.1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	valid := strings.NewReplacer("5.3.0", "5.3.1", "-qB5300-", "-qB5310-").Replace(string(base))
+	valid := strings.NewReplacer("5.3.1", "5.3.2", "-qB5310-", "-qB5320-").Replace(string(base))
 
 	if w := e.upload([]byte(valid), false); w.Code != http.StatusForbidden {
 		t.Fatalf("no csrf: %d", w.Code)
@@ -201,10 +201,10 @@ func TestProfileImport(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("valid import: %d %s", w.Code, w.Body.String())
 	}
-	if _, err := os.Stat(filepath.Join(e.clients, "qbittorrent-5.3.1.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(e.clients, "qbittorrent-5.3.2.json")); err != nil {
 		t.Fatalf("not written: %v", err)
 	}
-	if !strings.Contains(w.Body.String(), "5.3.1") {
+	if !strings.Contains(w.Body.String(), "5.3.2") {
 		t.Error("list does not show the imported profile")
 	}
 	// Existing name: refused, file untouched.
@@ -214,7 +214,7 @@ func TestProfileImport(t *testing.T) {
 	// Invalid ones.
 	for desc, data := range map[string]string{
 		"not json": "{", "unknown key": `{"schema":1,"x":1}`, "empty": "",
-		"path name": strings.Replace(valid, `"qbittorrent-5.3.1"`, `"../evil"`, 1),
+		"path name": strings.Replace(valid, `"qbittorrent-5.3.2"`, `"../evil"`, 1),
 	} {
 		w := e.upload([]byte(data), true)
 		if w.Code != http.StatusUnprocessableEntity {

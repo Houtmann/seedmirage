@@ -61,7 +61,7 @@ func goldenAnnounce(t *testing.T, name string) emulation.Announce {
 
 func TestAnnounceBytesMatchGolden(t *testing.T) {
 	for _, name := range []string{
-		"qbittorrent-5.3.0-started", "qbittorrent-5.3.0-regular", "qbittorrent-5.3.0-stopped",
+		"qbittorrent-5.3.1-started", "qbittorrent-5.3.1-regular", "qbittorrent-5.3.1-stopped",
 		"transmission-4.1.4-started", "transmission-4.1.4-started-ip",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -92,7 +92,7 @@ func TestAnnounceBytesMatchGolden(t *testing.T) {
 }
 
 func TestAnnounceWithEmulator(t *testing.T) {
-	p, err := emulation.LoadEmbedded("qbittorrent-5.3.0")
+	p, err := emulation.LoadEmbedded("qbittorrent-5.3.1")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -49,7 +49,7 @@ func (c *cfgBackend) ApplyConfig(cfg config.Config) error {
 
 func (c *cfgBackend) ProfileChoices() []engine.ProfileChoice {
 	return []engine.ProfileChoice{
-		{Name: "qbittorrent-5.3.0", Family: "qbittorrent", Version: "5.3.0"},
+		{Name: "qbittorrent-5.3.1", Family: "qbittorrent", Version: "5.3.1"},
 		{Name: "transmission-4.1.0", Family: "transmission", Version: "4.1.0"},
 	}
 }
@@ -67,7 +67,7 @@ func newSetEnv(t *testing.T) *setEnv {
 	clk := clock.NewFake(time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC))
 	be := &cfgBackend{fakeBackend: &fakeBackend{bus: events.NewBus()}}
 	cfg := config.Defaults()
-	cfg.Profile = "qbittorrent-5.3.0"
+	cfg.Profile = "qbittorrent-5.3.1"
 	cfg.Port = 50000
 	be.snap.Config = cfg
 	dir := t.TempDir()
@@ -149,7 +149,7 @@ func TestSettingsPageCoversEveryConfigKey(t *testing.T) {
 			t.Errorf("no input for config key %q", k)
 		}
 	}
-	for _, want := range []string{"qbittorrent 5.3.0", "transmission 4.1.0", "torrents démarrés ensuite"} {
+	for _, want := range []string{"qbittorrent 5.3.1", "transmission 4.1.0", "torrents démarrés ensuite"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}

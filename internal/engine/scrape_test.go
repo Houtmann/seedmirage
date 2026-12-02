@@ -150,7 +150,7 @@ func TestScrapeRanksCandidatesAndFollowsProfile(t *testing.T) {
 	if got := scrapedHashes(t, reqs[0]); len(got) != 3 {
 		t.Fatalf("%d info_hash in the batch, want 3", len(got))
 	}
-	p, err := emulation.LoadEmbedded("qbittorrent-5.3.0")
+	p, err := emulation.LoadEmbedded("qbittorrent-5.3.1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestScrapeHeadersFollowHotProfileChange(t *testing.T) {
 	if len(reqs) != 2 {
 		t.Fatalf("%d scrapes, want 2", len(reqs))
 	}
-	p1, _ := emulation.LoadEmbedded("qbittorrent-5.3.0")
+	p1, _ := emulation.LoadEmbedded("qbittorrent-5.3.1")
 	p2, _ := emulation.LoadEmbedded("transmission-4.1.4")
 	if got := reqs[0].HeaderValue("User-Agent"); got != headerOf(p1, "User-Agent") {
 		t.Errorf("1st scrape: UA %q", got)
