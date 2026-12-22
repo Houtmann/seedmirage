@@ -4,7 +4,8 @@
 // User-Agent (plus Accept and If-None-Match). Installing a release is a
 // separate, explicit action (Manager): it downloads the archive of the
 // platform from GitHub hosts only and verifies it against SHA256SUMS before
-// writing anything. The package depends on no other seedmirage package than clock.
+// writing anything. The package depends on no other seedmirage package than clock
+// and errcode.
 package update
 
 import (
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"seedmirage/internal/clock"
+	"seedmirage/internal/errcode"
 )
 
 const (
@@ -57,6 +59,7 @@ type State struct {
 	// Checked is the end of the last check (zero: none yet); Err its error, if any.
 	Checked time.Time
 	Err     string
+	ErrInfo errcode.Info // code of Err
 }
 
 // Config configures a Checker.
@@ -186,12 +189,12 @@ func (c *Checker) CheckNow(ctx context.Context) {
 	c.mu.Lock()
 	c.st.Checked = now
 	if err != nil {
-		c.st.Err = err.Error()
+		c.st.Err, c.st.ErrInfo = err.Error(), Classify(err)
 		c.mu.Unlock()
 		c.log.Debug("update check failed", "err", err)
 		return
 	}
-	c.st.Err = ""
+	c.st.Err, c.st.ErrInfo = "", errcode.Info{}
 	var announce *Release
 	if rel != nil && Newer(rel.Version, c.st.Current) {
 		cp := *rel
@@ -251,7 +254,7 @@ func (c *Checker) fetch(ctx context.Context) (*Release, error) {
 	case http.StatusOK:
 	default:
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBody))
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+		return nil, &errcode.StatusError{Status: resp.StatusCode}
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	if err != nil {
@@ -259,14 +262,14 @@ func (c *Checker) fetch(ctx context.Context) (*Release, error) {
 	}
 	var ar apiRelease
 	if err := json.Unmarshal(body, &ar); err != nil {
-		return nil, fmt.Errorf("unreadable response: %w", err)
+		return nil, badResponse{fmt.Errorf("unreadable response: %w", err)}
 	}
 	if ar.Draft || ar.Prerelease {
-		return nil, errors.New("the latest release is not stable")
+		return nil, badResponse{errors.New("the latest release is not stable")}
 	}
 	v, ok := parseSemver(ar.Tag)
 	if !ok || v.prerelease() {
-		return nil, fmt.Errorf("unrecognised tag %q", ar.Tag)
+		return nil, badResponse{fmt.Errorf("unrecognised tag %q", ar.Tag)}
 	}
 	page := ar.HTMLURL
 	if !strings.HasPrefix(page, "https://github.com/") { // shown as a link: never trust another scheme or host

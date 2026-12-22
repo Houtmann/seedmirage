@@ -35,6 +35,7 @@ type AnnounceRecord struct {
 	Leechers    int
 	Interval    time.Duration
 	Err         string
+	ErrInfo     ErrorInfo // code of Err
 	Consecutive int
 }
 
@@ -44,6 +45,7 @@ type TrackerStatus struct {
 	LastSuccess time.Time
 	LastFailure time.Time
 	LastError   string
+	LastInfo    ErrorInfo // code of LastError
 }
 
 // PendingInfo describes a library torrent that is not active.
@@ -96,6 +98,7 @@ type TorrentDetail struct {
 	Archive *ArchivedInfo
 	// LastError: last announce error, empty after a success.
 	LastError string
+	LastInfo  ErrorInfo // code of LastError
 }
 
 // history: ring of a torrent's announces and per-tracker state (e.mu).
@@ -103,6 +106,7 @@ type history struct {
 	ring     []AnnounceRecord // from oldest to most recent, RecentAnnounces at most
 	trackers map[string]*TrackerStatus
 	lastErr  string
+	lastInfo ErrorInfo // code of lastErr
 }
 
 func (e *Engine) recordAnnounce(h torrent.InfoHash, ev announce.Event) {
@@ -128,14 +132,14 @@ func (e *Engine) recordAnnounce(h torrent.InfoHash, ev announce.Event) {
 		e.countAnnounce(v.Tracker, true)
 		rec = AnnounceRecord{At: now, Event: v.Event.String(), Tracker: v.Tracker, OK: true, Seeders: v.Seeders, Leechers: v.Leechers, Interval: v.Interval}
 		t := ts(v.Tracker)
-		t.LastSuccess, t.LastError = now, ""
-		hi.lastErr = ""
+		t.LastSuccess, t.LastError, t.LastInfo = now, "", ErrorInfo{}
+		hi.lastErr, hi.lastInfo = "", ErrorInfo{}
 	case announce.AnnounceFailed:
 		e.countAnnounce(v.Tracker, false)
-		rec = AnnounceRecord{At: now, Tracker: v.Tracker, Err: errText(v.Err), Consecutive: v.Consecutive}
+		rec = AnnounceRecord{At: now, Tracker: v.Tracker, Err: errText(v.Err), ErrInfo: Classify(v.Err), Consecutive: v.Consecutive}
 		t := ts(v.Tracker)
-		t.LastFailure, t.LastError = now, rec.Err
-		hi.lastErr = rec.Err
+		t.LastFailure, t.LastError, t.LastInfo = now, rec.Err, rec.ErrInfo
+		hi.lastErr, hi.lastInfo = rec.Err, rec.ErrInfo
 	default:
 		return
 	}
@@ -161,8 +165,9 @@ func (e *Engine) Torrents() TorrentList {
 	e.mu.Lock()
 	seeds := e.sortedSeedsLocked()
 	errs := make(map[torrent.InfoHash]string, len(e.hist))
+	infos := make(map[torrent.InfoHash]ErrorInfo, len(e.hist))
 	for h, hi := range e.hist {
-		errs[h] = hi.lastErr
+		errs[h], infos[h] = hi.lastErr, hi.lastInfo
 	}
 	e.mu.Unlock()
 
@@ -172,7 +177,7 @@ func (e *Engine) Torrents() TorrentList {
 	for _, s := range seeds {
 		active[s.t.InfoHash] = true
 		ti := e.infoOf(s, speeds[bandwidth.Hash(s.t.InfoHash)])
-		ti.LastError = errs[s.t.InfoHash]
+		ti.LastError, ti.LastInfo = errs[s.t.InfoHash], infos[s.t.InfoHash]
 		out.Active = append(out.Active, ti)
 	}
 	for _, t := range e.lib.Torrents() {
@@ -273,7 +278,7 @@ func (e *Engine) TorrentDetail(hash string) (TorrentDetail, bool) {
 		}
 	}
 	if hi != nil {
-		d.LastError = hi.lastErr
+		d.LastError, d.LastInfo = hi.lastErr, hi.lastInfo
 		for i := len(hi.ring) - 1; i >= 0; i-- {
 			d.Recent = append(d.Recent, hi.ring[i])
 		}

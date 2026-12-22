@@ -29,6 +29,7 @@ type TorrentInfo struct {
 	Downloading bool
 	// LastError: last announce error (filled by Torrents only).
 	LastError string
+	LastInfo  ErrorInfo // code of LastError
 	Speed     int64
 	// Announce: announcer state (tracker, raw swarm, interval, failures...).
 	Announce announce.State

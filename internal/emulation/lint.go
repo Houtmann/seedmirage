@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -42,6 +43,8 @@ type Finding struct {
 	Level   string
 	Code    string
 	Message string
+	// Field is the profile field at fault, "" when unknown.
+	Field string
 }
 
 func (f Finding) String() string { return fmt.Sprintf("%s %s: %s", f.Level, f.Code, f.Message) }
@@ -105,7 +108,12 @@ func LintData(data []byte) []Finding {
 	dec.DisallowUnknownFields()
 	var p Profile
 	if err := dec.Decode(&p); err != nil {
-		return []Finding{{LevelError, CodeParse, err.Error()}}
+		f := Finding{Level: LevelError, Code: CodeParse, Message: err.Error()}
+		var te *json.UnmarshalTypeError
+		if errors.As(err, &te) {
+			f.Field = te.Field
+		}
+		return []Finding{f}
 	}
 	return Lint(&p)
 }
@@ -116,11 +124,11 @@ func LintData(data []byte) []Finding {
 // but atypical profile.
 func Lint(p *Profile) []Finding {
 	if p == nil {
-		return []Finding{{LevelError, CodeInvalid, "nil profile"}}
+		return []Finding{{Level: LevelError, Code: CodeInvalid, Message: "nil profile"}}
 	}
 	var out []Finding
 	add := func(level, code, format string, a ...any) {
-		out = append(out, Finding{level, code, fmt.Sprintf(format, a...)})
+		out = append(out, Finding{Level: level, Code: code, Message: fmt.Sprintf(format, a...)})
 	}
 
 	// Targeted rules first: they give a precise code; Validate then
@@ -130,6 +138,7 @@ func Lint(p *Profile) []Finding {
 	for _, q := range p.Query {
 		if seenParam[q.Name] {
 			add(LevelError, CodeDuplicateParam, "duplicate query parameter %q", q.Name)
+			out[len(out)-1].Field = "query"
 			specific = true
 		}
 		seenParam[q.Name] = true
@@ -137,12 +146,17 @@ func Lint(p *Profile) []Finding {
 	for _, h := range p.Headers {
 		if strings.EqualFold(h.Name, "host") && h.Value != HostPlaceholder {
 			add(LevelError, CodeHostHeader, "the Host header is added by the HTTP client: only the entry with value %q (position of Host) is allowed in the profile", HostPlaceholder)
+			out[len(out)-1].Field = "headers"
 			specific = true
 		}
 	}
 	if !specific {
 		if err := p.Validate(); err != nil {
 			add(LevelError, CodeInvalid, "%v", err)
+			var fe *FieldError
+			if errors.As(err, &fe) {
+				out[len(out)-1].Field = fe.Field
+			}
 		}
 	}
 
@@ -154,12 +168,14 @@ func Lint(p *Profile) []Finding {
 		add(LevelWarn, CodeNoUserAgent, "no User-Agent header")
 	case p.Version != "" && !strings.Contains(ua, p.Version):
 		add(LevelError, CodeUAVersion, "User-Agent %q does not contain the profile version %q", ua, p.Version)
+		out[len(out)-1].Field = "headers.User-Agent"
 	}
 
 	if known && traits.prefix != nil {
 		if want, ok := traits.prefix(p.Version); ok {
 			if got, ok := peerIDPrefix(p.PeerID); ok && !strings.HasPrefix(got, want) {
 				add(LevelError, CodePeerIDPrefix, "peer_id prefix %q: %q expected for %s %s", got, want, p.Family, p.Version)
+				out[len(out)-1].Field = "peerId"
 			}
 		}
 	}

@@ -148,12 +148,12 @@ func (s *Server) seedAction(start bool) http.HandlerFunc {
 		html, rerr := s.dashHTML(lang)
 		if rerr != nil {
 			s.log.Error("render dashboard", "err", rerr)
-			http.Error(w, "internal error", http.StatusInternalServerError)
+			s.httpError(w, r, http.StatusInternalServerError, "http.internal")
 			return
 		}
 		if err != nil {
 			s.log.Warn("seed action failed", "start", start, "err", err)
-			toast, terr := s.renderFragment(lang, "toast", toastView{Kind: "error", Text: i18n.T(lang, "toast.actionFailed", sanitizeError(err.Error()))})
+			toast, terr := s.renderFragment(lang, "toast", toastView{Kind: "error", Text: i18n.T(lang, "toast.actionFailed", errorText(lang, engine.Classify(err), err.Error()))})
 			if terr == nil {
 				html += `<div hx-swap-oob="beforeend:#toasts">` + toast + `</div>`
 			}

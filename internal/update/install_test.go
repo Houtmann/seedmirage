@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"seedmirage/internal/errcode"
 )
 
 const testVersion = "1.2.0"
@@ -431,7 +433,7 @@ func TestManagerFailureIsReportedAndRetryable(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Wait()
-	if p := m.Progress(); p.Stage != StageError || !strings.Contains(p.Err, "checksum") {
+	if p := m.Progress(); p.Stage != StageError || !strings.Contains(p.Err, "checksum") || p.ErrInfo.Code != errcode.UpdateChecksum {
 		t.Errorf("progress = %+v", p)
 	}
 	if rs.calls != 0 || dirState(t, bin) != "seedmirage=old;" {

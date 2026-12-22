@@ -385,7 +385,7 @@ func (c *UDPClient) resolve(ctx context.Context, host string) (net.IP, error) {
 		return nil, err
 	}
 	if len(ips) == 0 {
-		return nil, errors.New("no address")
+		return nil, ErrNoAddress
 	}
 	for _, ip := range ips {
 		if ip.To4() != nil {

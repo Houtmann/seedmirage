@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"runtime"
 	"sync"
+
+	"seedmirage/internal/errcode"
 )
 
 // Stage is a step of an installation, shown in the UI.
@@ -39,6 +41,7 @@ var (
 type Progress struct {
 	Stage   Stage
 	Err     string
+	ErrInfo errcode.Info // code of Err
 	Version string
 }
 
@@ -153,7 +156,7 @@ func (m *Manager) fail(version string, err error) {
 	m.mu.Lock()
 	m.busy = false
 	m.mu.Unlock()
-	m.set(Progress{Stage: StageError, Err: err.Error(), Version: version})
+	m.set(Progress{Stage: StageError, Err: err.Error(), ErrInfo: Classify(err), Version: version})
 }
 
 func (m *Manager) run(version string) {

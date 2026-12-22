@@ -38,6 +38,7 @@ type UpdateState struct {
 	// Checked: end of the last check (zero: none); Err: its error.
 	Checked time.Time
 	Err     string
+	ErrInfo ErrorInfo // code of Err
 	// Installable: the "update and restart" action is possible; Block says why
 	// not otherwise (update.BlockXxx). Installing: an installation is running.
 	Installable bool
@@ -123,7 +124,7 @@ func (e *Engine) UpdateState() UpdateState {
 	}
 	s := src.State()
 	st.Supported = src.Supported()
-	st.Current, st.Checked, st.Err = s.Current, s.Checked, s.Err
+	st.Current, st.Checked, st.Err, st.ErrInfo = s.Current, s.Checked, s.Err, s.ErrInfo
 	if enabled && s.Latest != nil {
 		st.Available = true
 		st.Latest, st.URL, st.Notes, st.Published = s.Latest.Version, s.Latest.URL, s.Latest.Notes, s.Latest.Published

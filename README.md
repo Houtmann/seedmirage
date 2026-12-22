@@ -31,7 +31,9 @@ no code, file or format with it.
   an optional simulated download, and torrents chosen from the swarm size (scrape).
 - **Schedule**: a speed multiplier per hour of the day and weekly pauses.
 - **Web interface**: dashboard updated live, torrent list with upload, client profiles, settings applied without a restart,
-  statistics. English and French, light and dark themes, readable on a phone-sized window.
+  statistics. Light and dark themes, readable on a phone-sized window.
+- **Languages**: the web interface is available in English, French (Français), Spanish (Español) and German (Deutsch).
+  It follows the browser language and can be switched in the header.
 - **Local and simple**: no database, no account. One data folder (`config.json`, `clients/`, `torrents/`, `state.json`).
   The interface listens on `127.0.0.1` only by default and is protected by an access token.
 

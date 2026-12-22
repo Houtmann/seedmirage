@@ -1,4 +1,4 @@
-// Package i18n translates the web interface: embedded catalogs (en, fr),
+// Package i18n translates the web interface: embedded catalogs (en, fr, es, de),
 // language negotiation and locale-aware formatting. It is pure (no I/O).
 package i18n
 
@@ -22,11 +22,13 @@ type Lang string
 const (
 	EN      Lang = "en"
 	FR      Lang = "fr"
+	ES      Lang = "es"
+	DE      Lang = "de"
 	Default      = EN
 )
 
 // Supported returns the languages in display order.
-func Supported() []Lang { return []Lang{EN, FR} }
+func Supported() []Lang { return []Lang{EN, FR, ES, DE} }
 
 // Parse returns the language for a code such as "fr" or "fr-CH".
 func Parse(code string) (Lang, bool) {
@@ -152,15 +154,9 @@ func T(lang Lang, key string, args ...any) string {
 	return fmt.Sprintf(s, args...)
 }
 
-// pluralForm is "one" or "other" for n in lang (French treats 0 and 1 as singular).
+// pluralForm is "one" or "other" for n in lang.
 func pluralForm(lang Lang, n int) string {
-	if lang == FR {
-		if n == 0 || n == 1 {
-			return "one"
-		}
-		return "other"
-	}
-	if n == 1 {
+	if n == 1 || (n == 0 && localeOf(lang).zeroIsOne) {
 		return "one"
 	}
 	return "other"

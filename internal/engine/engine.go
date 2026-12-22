@@ -403,6 +403,11 @@ func downloadRatesOf(cfg config.Config) (minRate, maxRate int64) {
 	return int64(cfg.MinDownloadRate) * bytesPerKiB, int64(cfg.MaxDownloadRate) * bytesPerKiB
 }
 
+// publishError is publish for an event carrying an error text and its code.
+func (e *Engine) publishError(typ events.Type, hash, tracker, detail string, info ErrorInfo, value int64) {
+	e.bus.Publish(events.Event{Type: typ, At: e.clk.Now(), Torrent: hash, Tracker: tracker, Detail: detail, Error: info, Value: value})
+}
+
 func (e *Engine) publish(typ events.Type, hash, tracker, detail string, value int64) {
 	e.bus.Publish(events.Event{Type: typ, At: e.clk.Now(), Torrent: hash, Tracker: tracker, Detail: detail, Value: value})
 }
@@ -1018,7 +1023,7 @@ func (e *Engine) onAnnounce(s *seed, ev announce.Event) {
 		}
 	case announce.AnnounceFailed:
 		e.st.RecordFailure(h.Hex(), e.clk.Now())
-		e.publish(events.AnnounceFailed, h.Hex(), v.Tracker, errText(v.Err), int64(v.Consecutive))
+		e.publishError(events.AnnounceFailed, h.Hex(), v.Tracker, errText(v.Err), Classify(v.Err), int64(v.Consecutive))
 	case announce.TooManyFailures:
 		s.failed.Store(true)
 		e.publish(events.AnnounceTooMany, h.Hex(), "", "", int64(v.Failures))
@@ -1050,12 +1055,12 @@ func (e *Engine) isCurrent(s *seed) bool {
 // On error (invalid configuration, profile not found), nothing changes.
 func (e *Engine) ApplyConfig(cfg config.Config) error {
 	if err := cfg.Validate(); err != nil {
-		e.publish(events.ConfigInvalid, "", "", err.Error(), 0)
+		e.publishError(events.ConfigInvalid, "", "", err.Error(), Classify(err), 0)
 		return err
 	}
 	ip, err := parseIP(cfg.AnnounceIP)
 	if err != nil {
-		e.publish(events.ConfigInvalid, "", "", err.Error(), 0)
+		e.publishError(events.ConfigInvalid, "", "", err.Error(), Classify(err), 0)
 		return err
 	}
 	e.opMu.Lock()
@@ -1070,7 +1075,7 @@ func (e *Engine) ApplyConfig(cfg config.Config) error {
 	var emu *emulation.Emulator
 	if profileChanged {
 		if emu, err = e.newEmulator(cfg.Profile); err != nil {
-			e.publish(events.ConfigInvalid, "", "", err.Error(), 0)
+			e.publishError(events.ConfigInvalid, "", "", err.Error(), Classify(err), 0)
 			return err
 		}
 	}
@@ -1079,7 +1084,7 @@ func (e *Engine) ApplyConfig(cfg config.Config) error {
 		scheduleModelChanged(cfg.Schedule, old.Schedule)
 	if rates {
 		if model, err = e.newModel(cfg); err != nil {
-			e.publish(events.ConfigInvalid, "", "", err.Error(), 0)
+			e.publishError(events.ConfigInvalid, "", "", err.Error(), Classify(err), 0)
 			return err
 		}
 	}

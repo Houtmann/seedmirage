@@ -124,7 +124,7 @@ func (h *profilesHandlers) write(w http.ResponseWriter, lang i18n.Lang, status i
 	var sb strings.Builder
 	if err := h.s.page(lang, "profiles").ExecuteTemplate(&sb, tmpl, data); err != nil {
 		h.s.log.Error("render profiles", "err", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		http.Error(w, i18n.T(lang, "http.internal"), http.StatusInternalServerError)
 		return
 	}
 	for _, t := range toasts {
@@ -149,7 +149,7 @@ func (h *profilesHandlers) detail(w http.ResponseWriter, r *http.Request) {
 	prev, err := h.pb.ProfilePreview(name)
 	if err != nil {
 		h.s.log.Warn("profile preview", "profile", name, "err", err)
-		http.Error(w, "profile unusable", http.StatusInternalServerError)
+		h.s.httpError(w, r, http.StatusInternalServerError, "http.profileUnusable")
 		return
 	}
 	pd := h.s.newPageData(r, true)
@@ -189,14 +189,14 @@ func (h *profilesHandlers) use(w http.ResponseWriter, r *http.Request) {
 	toasts := []toastView{{Kind: "info", Text: i18n.T(lang, "toast.profileActivated", name)}}
 	if err := next.Save(h.path); err != nil {
 		h.s.log.Error("profiles: save", "err", err)
-		toasts = []toastView{{Kind: "warning", Text: i18n.T(lang, "toast.profileNotSaved", sanitizeError(err.Error()))}}
+		toasts = []toastView{{Kind: "warning", Text: i18n.T(lang, "toast.profileNotSaved", errorText(lang, engine.Classify(err), err.Error()))}}
 	}
 	h.write(w, lang, http.StatusOK, "profileslist", buildProfiles(next.Profile, choices), toasts)
 }
 
 func (h *profilesHandlers) fail(w http.ResponseWriter, lang i18n.Lang, cur config.Config, choices []engine.ProfileChoice, err error) {
 	h.s.log.Warn("profiles: use refused", "err", err)
-	msg := sanitizeError(err.Error())
+	msg := errorText(lang, engine.Classify(err), err.Error())
 	h.write(w, lang, http.StatusUnprocessableEntity, "profileslist", buildProfiles(cur.Profile, choices),
 		[]toastView{{Kind: "error", Text: i18n.T(lang, "toast.profileRefused", msg)}})
 }
@@ -236,7 +236,7 @@ func (h *profilesHandlers) importProfile(w http.ResponseWriter, r *http.Request)
 	case errors.Is(err, engine.ErrProfileExists):
 		refuse(http.StatusUnprocessableEntity, i18n.T(lang, "profiles.err.exists"))
 	case err != nil:
-		refuse(http.StatusUnprocessableEntity, strings.TrimPrefix(sanitizeError(err.Error()), "engine: invalid profile: "))
+		refuse(http.StatusUnprocessableEntity, errorText(lang, engine.Classify(err), err.Error()))
 	default:
 		h.write(w, lang, http.StatusOK, "profileslist", h.view(""), []toastView{{Kind: "info", Text: i18n.T(lang, "toast.importDone", name)}})
 	}
@@ -254,7 +254,7 @@ func (h *profilesHandlers) updates(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		h.s.log.Warn("profiles: release check", "err", err)
-		v.Error = sanitizeError(err.Error())
+		v.Error = releaseErrorText(h.s.langOf(r), err)
 	}
 	v.UpToDate = err == nil && len(notices) == 0
 	h.write(w, h.s.langOf(r), http.StatusOK, "profilesupdates", v, nil)

@@ -465,7 +465,7 @@ func (h *settingsHandlers) write(w http.ResponseWriter, lang i18n.Lang, status i
 	var sb strings.Builder
 	if err := h.s.page(lang, "settings").ExecuteTemplate(&sb, "settingsform", v); err != nil {
 		h.s.log.Error("render settings", "err", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		http.Error(w, i18n.T(lang, "http.internal"), http.StatusInternalServerError)
 		return
 	}
 	for _, t := range toasts {
@@ -490,7 +490,7 @@ func (h *settingsHandlers) save(w http.ResponseWriter, r *http.Request) {
 	lang := h.s.langOf(r)
 	r.Body = http.MaxBytesReader(w, r.Body, maxSettingsBody)
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		h.s.httpError(w, r, http.StatusBadRequest, "http.badRequest")
 		return
 	}
 	h.mu.Lock()
@@ -511,7 +511,7 @@ func (h *settingsHandlers) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.be.ApplyConfig(next); err != nil {
-		msg := sanitizeError(err.Error())
+		msg := errorText(lang, engine.Classify(err), err.Error())
 		var fe config.FieldErrors
 		if errors.As(err, &fe) {
 			h.write(w, lang, http.StatusUnprocessableEntity, buildSettings(lang, cur, values, configIssues(next), profiles), invalid)
@@ -519,14 +519,14 @@ func (h *settingsHandlers) save(w http.ResponseWriter, r *http.Request) {
 		}
 		h.s.log.Warn("settings: apply refused", "err", err)
 		v := buildSettings(lang, cur, values, nil, profiles)
-		v.Error = msg
+		v.Error = i18n.T(lang, "toast.settingsRefused", msg)
 		h.write(w, lang, http.StatusUnprocessableEntity, v, []toastView{{Kind: "error", Text: i18n.T(lang, "toast.settingsRefused", msg)}})
 		return
 	}
 	toasts := []toastView{{Kind: "info", Text: i18n.T(lang, "toast.settingsApplied")}}
 	if err := next.Save(h.path); err != nil {
 		h.s.log.Error("settings: save", "err", err)
-		toasts = []toastView{{Kind: "warning", Text: i18n.T(lang, "toast.settingsNotSaved", sanitizeError(err.Error()))}}
+		toasts = []toastView{{Kind: "warning", Text: i18n.T(lang, "toast.settingsNotSaved", errorText(lang, engine.Classify(err), err.Error()))}}
 	}
 	if next.Profile != cur.Profile || next.Port != cur.Port || next.AnnounceIP != cur.AnnounceIP {
 		toasts = append(toasts, toastView{Kind: "warning", Text: i18n.T(lang, "toast.restart")})

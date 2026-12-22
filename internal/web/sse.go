@@ -87,13 +87,13 @@ func toastFor(lang i18n.Lang, ev events.Event) (toastView, bool) {
 			msg = i18n.T(lang, "toast.announceFailedHost", h)
 		}
 		if ev.Detail != "" {
-			msg = i18n.T(lang, "common.withDetail", msg, sanitizeError(ev.Detail))
+			msg = i18n.T(lang, "common.withDetail", msg, errorText(lang, ev.Error, ev.Detail))
 		}
 		return toastView{Kind: "error", Text: msg}, true
 	case events.AnnounceTooMany:
 		return toastView{Kind: "warning", Text: i18n.T(lang, "toast.tooManyFailures", ev.Value)}, true
 	case events.ConfigInvalid:
-		return toastView{Kind: "error", Text: i18n.T(lang, "toast.configInvalid", sanitizeError(ev.Detail))}, true
+		return toastView{Kind: "error", Text: i18n.T(lang, "toast.configInvalid", errorText(lang, ev.Error, ev.Detail))}, true
 	}
 	return toastView{}, false
 }

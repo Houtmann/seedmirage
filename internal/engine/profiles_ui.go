@@ -14,6 +14,7 @@ import (
 
 	"seedmirage/internal/clock"
 	"seedmirage/internal/emulation"
+	"seedmirage/internal/errcode"
 	"seedmirage/internal/events"
 	"seedmirage/internal/releases"
 )
@@ -27,6 +28,33 @@ var (
 	// ErrProfileInvalid: the imported profile is rejected (the message lists the findings).
 	ErrProfileInvalid = errors.New("engine: invalid profile")
 )
+
+// profileError is a rejected import: ErrProfileInvalid with its code.
+type profileError struct {
+	info ErrorInfo // Detail: the technical message, without the sentinel prefix
+}
+
+func (e *profileError) Error() string { return ErrProfileInvalid.Error() + ": " + e.info.Detail }
+
+func (e *profileError) Unwrap() error { return ErrProfileInvalid }
+
+func invalidProfile(info ErrorInfo, detail string) error {
+	info.Detail = detail
+	return &profileError{info: info}
+}
+
+// findingInfo is the code of a linter error.
+func findingInfo(f emulation.Finding) ErrorInfo {
+	switch {
+	case f.Field == "schema":
+		return ErrorInfo{Code: errcode.ProfileSchema}
+	case f.Field != "":
+		return ErrorInfo{Code: errcode.ProfileField, Arg: f.Field}
+	case f.Code == emulation.CodeParse:
+		return ErrorInfo{Code: errcode.ProfileJSON}
+	}
+	return ErrorInfo{Code: errcode.ProfileInvalid}
+}
 
 // MaxProfileSize bounds the size of an imported profile.
 const MaxProfileSize = 1 << 20
@@ -124,23 +152,28 @@ func (e *Engine) ImportProfile(data []byte) (string, error) {
 		return "", errors.New("engine: clients/ directory unknown")
 	}
 	if len(data) > MaxProfileSize {
-		return "", fmt.Errorf("%w: file too large (1 MB max)", ErrProfileInvalid)
+		return "", invalidProfile(ErrorInfo{Code: errcode.ProfileTooLarge}, "file too large (1 MB max)")
 	}
 	if fs := emulation.LintData(data); emulation.HasError(fs) {
 		var msgs []string
+		var info ErrorInfo
 		for _, f := range fs {
 			if f.Level == emulation.LevelError {
+				if msgs == nil {
+					info = findingInfo(f) // the first error gives the code
+				}
 				msgs = append(msgs, f.Message)
 			}
 		}
-		return "", fmt.Errorf("%w: %s", ErrProfileInvalid, strings.Join(msgs, "; "))
+		return "", invalidProfile(info, strings.Join(msgs, "; "))
 	}
 	p, err := emulation.Parse(data)
 	if err != nil {
-		return "", fmt.Errorf("%w: %s", ErrProfileInvalid, err)
+		return "", invalidProfile(ErrorInfo{Code: errcode.ProfileInvalid}, err.Error())
 	}
 	if !validProfileName(p.Name) {
-		return "", fmt.Errorf("%w: name %q rejected (letters, digits, \".\", \"_\", \"-\")", ErrProfileInvalid, p.Name)
+		return "", invalidProfile(ErrorInfo{Code: errcode.ProfileField, Arg: "name"},
+			fmt.Sprintf("name %q rejected (letters, digits, \".\", \"_\", \"-\")", p.Name))
 	}
 	dest := filepath.Join(e.clientsDir, p.Name+".json")
 	if _, err := os.Stat(dest); err == nil {

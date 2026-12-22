@@ -140,7 +140,7 @@ func TestLintData(t *testing.T) {
 	if fs := LintData(data); len(fs) != 0 {
 		t.Errorf("findings = %v", fs)
 	}
-	if HasError([]Finding{{LevelWarn, "x", ""}}) || !HasError([]Finding{{LevelError, "x", ""}}) {
+	if HasError([]Finding{{Level: LevelWarn, Code: "x"}}) || !HasError([]Finding{{Level: LevelError, Code: "x"}}) {
 		t.Error("HasError")
 	}
 }

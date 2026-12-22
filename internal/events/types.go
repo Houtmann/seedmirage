@@ -1,6 +1,10 @@
 package events
 
-import "time"
+import (
+	"time"
+
+	"seedmirage/internal/errcode"
+)
 
 // Type names a bus event.
 type Type string
@@ -37,6 +41,8 @@ type Event struct {
 	Tracker string
 	// Detail: free text (archiving reason, error message, file name...).
 	Detail string
+	// Error: code of the error in Detail, zero when unclassified or not an error.
+	Error errcode.Info
 	// Value: numeric value specific to the type (speed.changed: total speed in bytes/s).
 	Value int64
 	// Dropped: number of events lost by this subscriber just before this one

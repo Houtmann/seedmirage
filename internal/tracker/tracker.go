@@ -56,4 +56,6 @@ var (
 	ErrRedirect = errors.New("tracker: redirect refused")
 	// ErrUnsupportedScheme: URL scheme not handled by this client.
 	ErrUnsupportedScheme = errors.New("tracker: unsupported scheme")
+	// ErrNoAddress: the tracker host name resolves to no address.
+	ErrNoAddress = errors.New("no address")
 )

@@ -221,9 +221,12 @@ their own timeout.
 
 ## Language and theme
 
-The interface is available in English and French. The first visit follows your browser's `Accept-Language`; the **EN / FR**
-selector in the header overrides it and is remembered in a cookie. The **Theme** button switches between light and dark
-(the default follows your system).
+The interface is available in English, French, Spanish and German. The first visit follows your browser's
+`Accept-Language`; the **EN / FR / ES / DE** selector in the header overrides it and is remembered in a cookie. Numbers,
+sizes and dates follow the language, and so do the error messages shown in the pages; the text returned by a tracker and
+technical details are kept as received. Logs, command-line output and files stay in English. In the Spanish and German
+interfaces, type the days of the schedule pauses with the English codes (`mon` to `sun`). The **Theme** button switches
+between light and dark (the default follows your system).
 
 ## FAQ
 

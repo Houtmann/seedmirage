@@ -271,69 +271,80 @@ var (
 	headerName = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 )
 
+// FieldError is a validation failure tied to a profile field.
+type FieldError struct {
+	Field string
+	err   error
+}
+
+func (e *FieldError) Error() string { return e.err.Error() }
+
+// Unwrap returns the cause.
+func (e *FieldError) Unwrap() error { return e.err }
+
 // Validate checks the profile's consistency and prepares its generators.
 func (p *Profile) Validate() error {
 	if p == nil {
 		return errors.New("profile: nil")
 	}
-	fail := func(format string, a ...any) error {
-		return fmt.Errorf("profile %q: %s", p.Name, fmt.Sprintf(format, a...))
+	fail := func(field, format string, a ...any) error {
+		return &FieldError{Field: field, err: fmt.Errorf("profile %q: %s", p.Name, fmt.Sprintf(format, a...))}
 	}
 	if p.Schema != SchemaVersion {
-		return fail("schema %d not supported (expected %d)", p.Schema, SchemaVersion)
+		return fail("schema", "schema %d not supported (expected %d)", p.Schema, SchemaVersion)
 	}
 	if !nameRe.MatchString(p.Family) || !versionRe.MatchString(p.Version) {
-		return fail("invalid family %q or version %q", p.Family, p.Version)
+		return fail("family/version", "invalid family %q or version %q", p.Family, p.Version)
 	}
 	if p.Name != p.Family+"-"+p.Version {
-		return fail("name must be <family>-<version> (%q)", p.Family+"-"+p.Version)
+		return fail("name", "name must be <family>-<version> (%q)", p.Family+"-"+p.Version)
 	}
 	if _, err := time.Parse(time.DateOnly, p.Released); err != nil {
-		return fail("released %q: expected YYYY-MM-DD", p.Released)
+		return fail("released", "released %q: expected YYYY-MM-DD", p.Released)
 	}
 	if p.Source != SourceManual && p.Source != SourceCapture {
-		return fail("source %q: expected manual or capture", p.Source)
+		return fail("source", "source %q: expected manual or capture", p.Source)
 	}
 	if len(p.References) == 0 {
-		return fail("references empty: cite the client source code")
+		return fail("references", "references empty: cite the client source code")
 	}
 	for i, r := range p.References {
 		if !strings.HasPrefix(r.URL, "https://") || r.Note == "" {
-			return fail("references[%d]: https url and note are required", i)
+			return fail("references", "references[%d]: https url and note are required", i)
 		}
 	}
 
 	c := &compiled{}
 	if err := p.validatePeerID(c); err != nil {
-		return fail("%v", err)
+		return fail("peerId", "%v", err)
 	}
 	if err := p.validateKey(c); err != nil {
-		return fail("%v", err)
+		return fail("key", "%v", err)
 	}
 	if err := validateEncoding(p.Encoding); err != nil {
-		return fail("%v", err)
+		return fail("encoding", "%v", err)
 	}
 	if err := p.validateQuery(c); err != nil {
-		return fail("%v", err)
+		return fail("query", "%v", err)
 	}
 	if err := p.validateHeaders(); err != nil {
-		return fail("%v", err)
+		return fail("headers", "%v", err)
 	}
 	if err := p.Timing.validate(); err != nil {
-		return fail("%v", err)
+		return fail("timing", "%v", err)
 	}
 	for _, k := range numwantKeys {
 		v, ok := p.Numwant[k]
 		if !ok {
-			return fail("numwant.%s missing", k)
+			return fail("numwant."+k, "numwant.%s missing", k)
 		}
 		if v < -1 {
 			// -1: tracker default value (no numwant parameter over HTTP, -1 over UDP).
-			return fail("numwant.%s < -1", k)
+			return fail("numwant."+k, "numwant.%s < -1", k)
 		}
 	}
 	if len(p.Numwant) != len(numwantKeys) {
-		return fail("numwant: allowed keys %v", numwantKeys)
+		return fail("numwant", "numwant: allowed keys %v", numwantKeys)
 	}
 	p.c = c
 	return nil

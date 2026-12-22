@@ -47,7 +47,9 @@ func TestLanguageNegotiation(t *testing.T) {
 		{"no header: English default", "", nil, "en", "Dashboard"},
 		{"Accept-Language fr", "fr-FR,fr;q=0.9,en;q=0.8", nil, "fr", "Tableau de bord"},
 		{"q-values: en preferred", "fr;q=0.4,en;q=0.9", nil, "en", "Dashboard"},
-		{"unsupported language: default", "de-DE,de;q=0.9", nil, "en", "Dashboard"},
+		{"unsupported language: default", "pt-BR,pt;q=0.9", nil, "en", "Dashboard"},
+		{"Accept-Language es-MX", "es-MX,es;q=0.9", nil, "es", "Estadísticas"},
+		{"Accept-Language de-AT", "de-AT,de;q=0.9", nil, "de", "Einstellungen"},
 		{"cookie en wins over Accept-Language fr", "fr", langCookie("en"), "en", "Dashboard"},
 		{"cookie fr wins over Accept-Language en", "en", langCookie("fr"), "fr", "Tableau de bord"},
 		{"invalid cookie ignored", "fr", langCookie("xx"), "fr", "Tableau de bord"},
@@ -192,7 +194,7 @@ func TestSafeNext(t *testing.T) {
 func TestSelectorPresentAndMarksCurrent(t *testing.T) {
 	e := newSetEnv(t)
 	body := e.get("/settings", "fr").Body.String()
-	for _, want := range []string{`hx-post="/lang"`, `name="lang" value="fr"`, `name="lang" value="en"`, `name="next" value="/settings"`} {
+	for _, want := range []string{`hx-post="/lang"`, `name="lang" value="fr"`, `name="lang" value="en"`, `name="lang" value="es"`, `name="lang" value="de"`, `title="Español" aria-label="Español"`, `aria-label="Deutsch"`, `name="next" value="/settings"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("language selector lacks %q", want)
 		}
@@ -427,10 +429,10 @@ func TestHardcodedTextDetectorCatchesText(t *testing.T) {
 	}
 }
 
-func TestEveryPageRendersInBothLanguages(t *testing.T) {
+func TestEveryPageRendersInEveryLanguage(t *testing.T) {
 	e := newSetEnv(t)
 	var missing []string
-	for _, lang := range []string{"en", "fr"} {
+	for _, lang := range []string{"en", "fr", "es", "de"} {
 		for _, p := range []string{"/", "/settings", "/status"} {
 			w := e.get(p, lang)
 			if w.Code != 200 {

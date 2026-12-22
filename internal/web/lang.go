@@ -17,13 +17,14 @@ const LangCookie = "lang"
 type langOption struct {
 	Code   string // "en"
 	Label  string // "EN"
+	Name   string // "English": the language in its own words
 	Active bool
 }
 
 func langOptions(cur i18n.Lang) []langOption {
 	var out []langOption
 	for _, l := range i18n.Supported() {
-		out = append(out, langOption{Code: string(l), Label: strings.ToUpper(string(l)), Active: l == cur})
+		out = append(out, langOption{Code: string(l), Label: strings.ToUpper(string(l)), Name: i18n.NativeName(l), Active: l == cur})
 	}
 	return out
 }
@@ -45,12 +46,12 @@ func (s *Server) langOf(r *http.Request) i18n.Lang {
 func (s *Server) setLang(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		s.httpError(w, r, http.StatusBadRequest, "http.badRequest")
 		return
 	}
 	lang, ok := i18n.Parse(r.PostForm.Get("lang"))
 	if !ok || len(r.PostForm.Get("lang")) > 2 {
-		http.Error(w, "unsupported language", http.StatusBadRequest)
+		s.httpError(w, r, http.StatusBadRequest, "http.unsupportedLanguage")
 		return
 	}
 	http.SetCookie(w, &http.Cookie{ //nolint:gosec // a language preference, not a secret: HttpOnly/Secure add nothing on plain loopback HTTP

@@ -119,7 +119,7 @@ func (s *Server) buildTorrents(lang i18n.Lang, list engine.TorrentList, q url.Va
 			Hash: t.InfoHash.Hex(), Name: t.Name, Size: i18n.FormatSize(lang, t.Size), SizeBytes: t.Size,
 			Tracker: trackerHost(redactURL(t.Announce.Tracker)), Swarm: "—", Leechers: t.Announce.Leechers,
 			Total: i18n.FormatSize(lang, t.UploadedTotal), TotalRaw: t.UploadedTotal, Ratio: i18n.FormatRatio(lang, t.UploadedTotal, t.Size),
-			State: i18n.T(lang, "torrents.state.seed"), Error: sanitizeError(t.LastError),
+			State: i18n.T(lang, "torrents.state.seed"), Error: errorText(lang, t.LastInfo, t.LastError),
 		}
 		if t.Announce.Announced {
 			r.Swarm = strconv.Itoa(t.Announce.Seeders) + " / " + strconv.Itoa(t.Announce.Leechers)
@@ -324,7 +324,7 @@ func (s *Server) buildDetail(lang i18n.Lang, d engine.TorrentDetail) detailView 
 	v := detailView{
 		Hash: d.InfoHash, Name: d.Name, Size: i18n.FormatSize(lang, d.Size), Private: d.Private,
 		Total: i18n.FormatSize(lang, d.UploadedTotal), Ratio: i18n.FormatRatio(lang, d.UploadedTotal, d.Size),
-		Downloaded: i18n.FormatSize(lang, d.DownloadedTotal), LastError: sanitizeError(d.LastError),
+		Downloaded: i18n.FormatSize(lang, d.DownloadedTotal), LastError: errorText(lang, d.LastInfo, d.LastError),
 		FirstSeen: formatDateTime(lang, d.FirstSeen), LastSeen: formatDateTime(lang, d.LastSeen),
 		Active: d.Status == engine.StatusActive, Archived: d.Status == engine.StatusArchived,
 	}
@@ -366,7 +366,7 @@ func (s *Server) buildDetail(lang i18n.Lang, d engine.TorrentDetail) detailView 
 		for _, t := range tier {
 			tv = append(tv, trackerView{
 				URL: redactURL(t.URL), LastSuccess: formatDateTime(lang, t.LastSuccess), LastFailure: formatDateTime(lang, t.LastFailure),
-				LastError: sanitizeError(t.LastError),
+				LastError: errorText(lang, t.LastInfo, t.LastError),
 			})
 		}
 		v.Tiers = append(v.Tiers, tv)
@@ -382,7 +382,7 @@ func (s *Server) buildDetail(lang i18n.Lang, d engine.TorrentDetail) detailView 
 			}
 		} else {
 			av.Event = "—"
-			av.Result = i18n.T(lang, "torrent.failure", sanitizeError(a.Err))
+			av.Result = i18n.T(lang, "torrent.failure", errorText(lang, a.ErrInfo, a.Err))
 		}
 		v.Recent = append(v.Recent, av)
 	}

@@ -2,6 +2,7 @@ package i18n
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -9,26 +10,52 @@ import (
 
 const nbsp = " "
 
-// DecimalSeparator is the decimal mark of lang.
-func DecimalSeparator(lang Lang) string {
-	if lang == FR {
-		return ","
-	}
-	return "."
+// locale is how a language writes numbers, sizes and dates.
+type locale struct {
+	name      string // the language in its own words
+	decimal   string
+	group     string // thousands separator
+	byteUnits []string
+	percent   string // between the number and "%"
+	date      string // time layout, without seconds
+	zeroIsOne bool   // 0 takes the singular
 }
+
+var (
+	iecUnits   = []string{"B", "KiB", "MiB", "GiB", "TiB", "PiB"}
+	octetUnits = []string{"o", "Kio", "Mio", "Gio", "Tio", "Pio"}
+)
+
+var locales = map[Lang]locale{
+	EN: {name: "English", decimal: ".", group: ",", byteUnits: iecUnits, date: "2006-01-02"},
+	FR: {name: "Français", decimal: ",", group: nbsp, byteUnits: octetUnits, percent: " ", date: "02/01/2006", zeroIsOne: true},
+	ES: {name: "Español", decimal: ",", group: ".", byteUnits: iecUnits, percent: nbsp, date: "02/01/2006"},
+	DE: {name: "Deutsch", decimal: ",", group: ".", byteUnits: iecUnits, percent: nbsp, date: "02.01.2006"},
+}
+
+// localeOf returns the conventions of lang, English for an unknown one.
+func localeOf(lang Lang) locale {
+	if l, ok := locales[lang]; ok {
+		return l
+	}
+	return locales[Default]
+}
+
+// NativeName is the name of lang in that language ("Deutsch").
+func NativeName(lang Lang) string { return localeOf(lang).name }
+
+// DecimalSeparator is the decimal mark of lang.
+func DecimalSeparator(lang Lang) string { return localeOf(lang).decimal }
 
 // FormatNumber formats f with a fixed number of decimals, the decimal mark
 // and the thousands grouping of lang (fr: "1 234,5" with a no-break space;
-// en: "1,234.5").
+// en: "1,234.5"; es, de: "1.234,5").
 func FormatNumber(lang Lang, f float64, digits int) string {
 	s := strconv.FormatFloat(f, 'f', digits, 64)
 	neg := strings.HasPrefix(s, "-")
 	s = strings.TrimPrefix(s, "-")
 	intPart, frac, _ := strings.Cut(s, ".")
-	group := ","
-	if lang == FR {
-		group = nbsp
-	}
+	group := localeOf(lang).group
 	var b strings.Builder
 	for i, c := range intPart {
 		if i > 0 && (len(intPart)-i)%3 == 0 {
@@ -46,13 +73,8 @@ func FormatNumber(lang Lang, f float64, digits int) string {
 	return out
 }
 
-// ByteUnits returns the binary units from bytes up: fr "o Kio Mio ...", en "B KiB MiB ...".
-func ByteUnits(lang Lang) []string {
-	if lang == FR {
-		return []string{"o", "Kio", "Mio", "Gio", "Tio", "Pio"}
-	}
-	return []string{"B", "KiB", "MiB", "GiB", "TiB", "PiB"}
-}
+// ByteUnits returns the binary units from bytes up: fr "o Kio Mio ...", others "B KiB MiB ...".
+func ByteUnits(lang Lang) []string { return slices.Clone(localeOf(lang).byteUnits) }
 
 // FormatSize formats a byte count in binary units ("1,2 Gio", "1.2 GiB").
 func FormatSize(lang Lang, n int64) string {
@@ -88,21 +110,16 @@ func FormatRatio(lang Lang, up, size int64) string {
 	return FormatNumber(lang, float64(up)/float64(size), 2)
 }
 
-// FormatPercent formats a percentage (fr "12,3 %", en "12.3%").
+// FormatPercent formats a percentage (en "12.3%"; fr "12,3 %"; es, de with a
+// no-break space).
 func FormatPercent(lang Lang, pct float64, digits int) string {
-	if lang == FR {
-		return FormatNumber(lang, pct, digits) + " %"
-	}
-	return FormatNumber(lang, pct, digits) + "%"
+	return FormatNumber(lang, pct, digits) + localeOf(lang).percent + "%"
 }
 
-// FormatDateTime formats t in its own location (fr "19/11/2026 14:05",
-// en "2026-11-19 14:05"), with seconds when withSeconds is set.
+// FormatDateTime formats t in its own location (en "2026-11-19 14:05", fr and es
+// "19/11/2026 14:05", de "19.11.2026 14:05"), with seconds when withSeconds is set.
 func FormatDateTime(lang Lang, t time.Time, withSeconds bool) string {
-	layout := "2006-01-02 15:04"
-	if lang == FR {
-		layout = "02/01/2006 15:04"
-	}
+	layout := localeOf(lang).date + " 15:04"
 	if withSeconds {
 		layout += ":05"
 	}

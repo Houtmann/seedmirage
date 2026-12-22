@@ -23,6 +23,7 @@ import (
 
 	"seedmirage/internal/bencode"
 	"seedmirage/internal/emulation"
+	"seedmirage/internal/errcode"
 	"seedmirage/internal/torrent"
 )
 
@@ -285,7 +286,7 @@ func (c *HTTPClient) get(ctx context.Context, u *url.URL, extraQuery string, hea
 					return body, nil
 				}
 			}
-			return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+			return nil, &errcode.StatusError{Status: resp.StatusCode}
 		}
 		return body, nil
 	}

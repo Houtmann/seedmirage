@@ -20,6 +20,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"seedmirage/internal/errcode"
 )
 
 const (
@@ -94,7 +96,7 @@ func (s Source) client() *http.Client {
 		Timeout:   downloadTimeout,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
-				return errors.New("too many redirects")
+				return errTooManyRedirects
 			}
 			if !s.allowed(req.URL) {
 				return fmt.Errorf("%w: %s", ErrForeignHost, req.URL.Host)
@@ -124,7 +126,7 @@ func (s Source) get(ctx context.Context, cli *http.Client, rawURL string, limit 
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("download: HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("download: %w", &errcode.StatusError{Status: resp.StatusCode})
 	}
 	if resp.ContentLength > limit {
 		return nil, ErrTooLarge

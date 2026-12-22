@@ -253,13 +253,13 @@ func (s *Server) render(w http.ResponseWriter, status int, name string, data pag
 	}
 	t := s.page(lang, name)
 	if t == nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		http.Error(w, i18n.T(lang, "http.internal"), http.StatusInternalServerError)
 		return
 	}
 	var sb strings.Builder
 	if err := t.ExecuteTemplate(&sb, "layout", data); err != nil {
 		s.log.Error("render template", "template", name, "err", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		http.Error(w, i18n.T(lang, "http.internal"), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

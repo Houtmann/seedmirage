@@ -20,6 +20,7 @@ import (
 
 	"seedmirage/internal/clock"
 	"seedmirage/internal/emulation"
+	"seedmirage/internal/errcode"
 )
 
 const (
@@ -140,7 +141,7 @@ func (c *Checker) Check(ctx context.Context, embedded []Embedded) ([]Outdated, e
 	for _, s := range sources {
 		latest, src, err := c.latest(ctx, s)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", s.family, err))
+			errs = append(errs, &FamilyError{Family: s.family, Err: err})
 			continue
 		}
 		have := best[s.family]
@@ -193,7 +194,7 @@ func (c *Checker) get(ctx context.Context, rawURL string) ([]byte, error) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+		return nil, &errcode.StatusError{Status: resp.StatusCode}
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	if err != nil {
@@ -240,3 +241,14 @@ func parse(s source, body []byte) (string, error) {
 		return m[1], nil
 	}
 }
+
+// FamilyError is the failure of the check of one client family.
+type FamilyError struct {
+	Family string
+	Err    error
+}
+
+func (e *FamilyError) Error() string { return e.Family + ": " + e.Err.Error() }
+
+// Unwrap returns the cause.
+func (e *FamilyError) Unwrap() error { return e.Err }

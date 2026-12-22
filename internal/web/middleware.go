@@ -33,7 +33,7 @@ func (s *Server) recoverPanic(next http.Handler) http.Handler {
 					panic(v)
 				}
 				s.log.Error("panic in handler", "panic", v, "path", r.URL.Path)
-				http.Error(w, "internal error", http.StatusInternalServerError)
+				s.httpError(w, r, http.StatusInternalServerError, "http.internal")
 			}
 		}()
 		next.ServeHTTP(w, r)
@@ -115,7 +115,7 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 func (s *Server) checkHost(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.hosts[strings.ToLower(hostOnly(r.Host))] {
-			http.Error(w, "misdirected request: unexpected Host", http.StatusMisdirectedRequest)
+			s.httpError(w, r, http.StatusMisdirectedRequest, "http.badHost")
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -138,11 +138,11 @@ func (s *Server) checkOrigin(next http.Handler) http.Handler {
 			if o := r.Header.Get("Origin"); o != "" {
 				u, err := url.Parse(o)
 				if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !strings.EqualFold(u.Host, r.Host) {
-					http.Error(w, "forbidden: cross-origin request", http.StatusForbidden)
+					s.httpError(w, r, http.StatusForbidden, "http.crossOrigin")
 					return
 				}
 			} else if sf := r.Header.Get("Sec-Fetch-Site"); sf != "" && sf != "same-origin" && sf != "none" {
-				http.Error(w, "forbidden: cross-site request", http.StatusForbidden)
+				s.httpError(w, r, http.StatusForbidden, "http.crossSite")
 				return
 			}
 		}
@@ -180,7 +180,7 @@ func (s *Server) protect(next http.Handler) http.Handler {
 			return
 		}
 		if isUnsafe(r.Method) && !constEq(r.Header.Get(CSRFHeader), s.auth.csrfToken(session)) {
-			http.Error(w, "forbidden: missing or invalid CSRF token", http.StatusForbidden)
+			s.httpError(w, r, http.StatusForbidden, "http.csrf")
 			return
 		}
 		next.ServeHTTP(w, r)

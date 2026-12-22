@@ -172,7 +172,7 @@ func (h *manageHandlers) writeUpload(w http.ResponseWriter, lang i18n.Lang, v up
 	var sb strings.Builder
 	if err := h.s.page(lang, "torrents").ExecuteTemplate(&sb, "uploadresult", v); err != nil {
 		h.s.log.Error("render upload result", "err", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		http.Error(w, i18n.T(lang, "http.internal"), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -202,7 +202,7 @@ func (h *manageHandlers) act(w http.ResponseWriter, r *http.Request, do func(con
 		}
 		toast, terr := h.s.renderFragment(lang, "toast", toastView{Kind: "error", Text: text})
 		if terr != nil {
-			http.Error(w, "internal error", http.StatusInternalServerError)
+			http.Error(w, i18n.T(lang, "http.internal"), http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

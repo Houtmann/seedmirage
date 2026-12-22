@@ -129,7 +129,7 @@ func (s *Server) statsPage(w http.ResponseWriter, r *http.Request, be statsBacke
 func (s *Server) statsData(w http.ResponseWriter, r *http.Request, be statsBackend) {
 	name, hours, ok := parseRange(r.URL.Query().Get("range"))
 	if !ok {
-		http.Error(w, "invalid range (24h, 7d or 30d)", http.StatusBadRequest)
+		s.httpError(w, r, http.StatusBadRequest, "http.invalidRange")
 		return
 	}
 	now := s.clock.Now()
@@ -138,7 +138,7 @@ func (s *Server) statsData(w http.ResponseWriter, r *http.Request, be statsBacke
 	out.Speed.T, out.Speed.V = speedSeries(be.SpeedHistory(), now)
 	b, err := json.Marshal(out)
 	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		s.httpError(w, r, http.StatusInternalServerError, "http.internal")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

@@ -95,7 +95,7 @@ func updateStatus(lang i18n.Lang, st engine.UpdateState) (state, last, errMsg st
 	if !st.Checked.IsZero() {
 		last = st.Checked.Local().Format("2006-01-02 15:04:05")
 	}
-	return state, last, sanitizeError(st.Err)
+	return state, last, errorText(lang, st.ErrInfo, st.Err)
 }
 
 // formatUptime renders a duration as "2 d 3 h 4 min" (seconds below a minute).

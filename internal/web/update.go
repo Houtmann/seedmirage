@@ -60,7 +60,7 @@ func progressView(lang i18n.Lang, p update.Progress, from string) *updateProgres
 	case update.StageIdle:
 		return nil
 	case update.StageError:
-		return &updateProgressView{Text: i18n.T(lang, "update.stage.error", p.Version, sanitizeError(p.Err)), Err: true, From: from}
+		return &updateProgressView{Text: i18n.T(lang, "update.stage.error", p.Version, errorText(lang, p.ErrInfo, p.Err)), Err: true, From: from}
 	}
 	return &updateProgressView{Text: i18n.T(lang, "update.stage."+string(p.Stage), p.Version), Active: true, From: from}
 }
@@ -125,11 +125,11 @@ func (s *Server) installUpdate(w http.ResponseWriter, r *http.Request) {
 	ub, ok1 := s.deps.Engine.(updateBackend)
 	ui, ok2 := s.deps.Engine.(updateInstaller)
 	if !ok1 || !ok2 || s.deps.Docker {
-		http.Error(w, "forbidden", http.StatusForbidden)
+		s.httpError(w, r, http.StatusForbidden, "http.forbidden")
 		return
 	}
 	if !ub.UpdateState().Installable {
-		http.Error(w, "update not available", http.StatusConflict)
+		s.httpError(w, r, http.StatusConflict, "http.updateUnavailable")
 		return
 	}
 	if err := ui.StartUpdateInstall(); err != nil {
@@ -139,7 +139,7 @@ func (s *Server) installUpdate(w http.ResponseWriter, r *http.Request) {
 		} else if errors.Is(err, update.ErrBlocked) {
 			code = http.StatusForbidden
 		}
-		http.Error(w, "update not started", code)
+		s.httpError(w, r, code, "http.updateNotStarted")
 		return
 	}
 	s.writeProgress(w, r, http.StatusAccepted)
@@ -169,7 +169,7 @@ func (s *Server) writeProgress(w http.ResponseWriter, r *http.Request, status in
 	}
 	html, err := s.renderFragment(lang, "updateprogress", pv)
 	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		s.httpError(w, r, http.StatusInternalServerError, "http.internal")
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -182,12 +182,12 @@ func (s *Server) writeProgress(w http.ResponseWriter, r *http.Request, status in
 func (s *Server) dismissUpdate(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		s.httpError(w, r, http.StatusBadRequest, "http.badRequest")
 		return
 	}
 	v := strings.TrimSpace(r.PostForm.Get("version"))
 	if v == "" || len(v) > 64 || strings.ContainsAny(v, " ;,\"\\\r\n") {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		s.httpError(w, r, http.StatusBadRequest, "http.badRequest")
 		return
 	}
 	http.SetCookie(w, &http.Cookie{ //nolint:gosec // a display preference, not a secret: Secure/HttpOnly add nothing on plain loopback HTTP
