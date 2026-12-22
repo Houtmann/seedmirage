@@ -43,7 +43,7 @@ services:
   transmission:
     <<: *client
     profiles: ["transmission"]
-    image: lscr.io/linuxserver/transmission:${TRANSMISSION_TAG:-4.1.4}   # 3.00 : TRANSMISSION_TAG=version-3.00-r8
+    image: lscr.io/linuxserver/transmission:${TRANSMISSION_TAG:-4.1.5}   # 3.00 : TRANSMISSION_TAG=version-3.00-r8
     ports:
       - "127.0.0.1:9091:9091"
     volumes:

@@ -86,7 +86,7 @@ func TestCaptureInferOnly(t *testing.T) {
 		t.Fatalf("compare same profile: code = %d\nstdout: %s\nstderr: %s", code, out.String(), errb.String())
 	}
 	out.Reset()
-	if code := run([]string{"capture", "--compare", "transmission-4.1.4", "--out", dir}, &out, &errb); code != 1 {
+	if code := run([]string{"capture", "--compare", "transmission-4.1.5", "--out", dir}, &out, &errb); code != 1 {
 		t.Fatalf("compare other profile: code = %d, want 1\n%s", code, out.String())
 	}
 	if !strings.Contains(out.String(), "DIFFERENCES") || !strings.Contains(out.String(), "query.order") {

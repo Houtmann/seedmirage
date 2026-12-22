@@ -198,7 +198,7 @@ func TestScrapeHeadersFollowHotProfileChange(t *testing.T) {
 	h.eng.scrapeRound(context.Background())
 
 	cfg := h.eng.Snapshot().Config
-	cfg.Profile = "transmission-4.1.4"
+	cfg.Profile = "transmission-4.1.5"
 	if err := h.eng.ApplyConfig(cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func TestScrapeHeadersFollowHotProfileChange(t *testing.T) {
 		t.Fatalf("%d scrapes, want 2", len(reqs))
 	}
 	p1, _ := emulation.LoadEmbedded("qbittorrent-5.3.1")
-	p2, _ := emulation.LoadEmbedded("transmission-4.1.4")
+	p2, _ := emulation.LoadEmbedded("transmission-4.1.5")
 	if got := reqs[0].HeaderValue("User-Agent"); got != headerOf(p1, "User-Agent") {
 		t.Errorf("1st scrape: UA %q", got)
 	}

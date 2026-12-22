@@ -211,7 +211,7 @@ func TestTransmissionChecksum(t *testing.T) {
 		t.Error("byte outside alphabet accepted")
 	}
 
-	e, _ := newEmu(t, load(t, "transmission-4.1.4"), 5)
+	e, _ := newEmu(t, load(t, "transmission-4.1.5"), 5)
 	for i := 0; i < 500; i++ {
 		var ih [20]byte
 		ih[0], ih[1] = byte(i), byte(i>>8)
@@ -220,7 +220,7 @@ func TestTransmissionChecksum(t *testing.T) {
 			t.Fatal(err)
 		}
 		id := string(a.PeerID)
-		if !strings.HasPrefix(id, "-TR4140-") {
+		if !strings.HasPrefix(id, "-TR4150-") {
 			t.Fatalf("prefix: %q", id)
 		}
 		sum := 0
@@ -236,7 +236,7 @@ func TestTransmissionChecksum(t *testing.T) {
 func TestEncodeSpecialBytes(t *testing.T) {
 	b := []byte{0x00, 0x20, 0x7E, 0x80, 0xFF, 'a', '-', '!', '\'', '%'}
 	qb := load(t, "qbittorrent-5.3.1").Encoding
-	tr := load(t, "transmission-4.1.4").Encoding
+	tr := load(t, "transmission-4.1.5").Encoding
 	if got, want := Encode(b, qb), "%00%20~%80%ffa-!%27%25"; got != want {
 		t.Errorf("qbittorrent: %s, expected %s", got, want)
 	}
@@ -254,7 +254,7 @@ func TestEncodeSpecialBytes(t *testing.T) {
 
 func TestOmissionRules(t *testing.T) {
 	qb := load(t, "qbittorrent-5.3.1")
-	tr := load(t, "transmission-4.1.4")
+	tr := load(t, "transmission-4.1.5")
 	has := func(a Announce, name string) bool {
 		for _, kv := range strings.Split(a.RawQuery, "&") {
 			if strings.HasPrefix(kv, name+"=") {
@@ -464,7 +464,7 @@ func TestCustomIdleTTL(t *testing.T) {
 }
 
 func TestDeterministicWithSeed(t *testing.T) {
-	p := load(t, "transmission-4.1.4")
+	p := load(t, "transmission-4.1.5")
 	e1, _ := newEmu(t, p, 99)
 	e2, _ := newEmu(t, p, 99)
 	ap := AnnounceParams{InfoHash: specialHash, Port: 1, Event: EventStarted}
@@ -527,7 +527,7 @@ func TestAnnounceHeadersAreCopies(t *testing.T) {
 
 // udp.urlData: libtorrent sends the BEP 41 option, Transmission does not (captures).
 func TestUDPURLDataFlag(t *testing.T) {
-	for name, want := range map[string]bool{"qbittorrent-5.3.1": true, "deluge-2.2.0": true, "transmission-4.1.4": false} {
+	for name, want := range map[string]bool{"qbittorrent-5.3.1": true, "deluge-2.2.0": true, "transmission-4.1.5": false} {
 		p, err := LoadEmbedded(name)
 		if err != nil {
 			t.Fatal(err)

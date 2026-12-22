@@ -158,21 +158,21 @@ func TestProfileDetailPreview(t *testing.T) {
 
 func TestProfileUse(t *testing.T) {
 	e := newProfEnv(t)
-	if w := e.do("POST", "/profiles/transmission-4.1.4/use", "", nil, false); w.Code != http.StatusForbidden {
+	if w := e.do("POST", "/profiles/transmission-4.1.5/use", "", nil, false); w.Code != http.StatusForbidden {
 		t.Fatalf("no csrf: %d", w.Code)
 	}
 	if got := e.eng.Snapshot().Config.Profile; got != "qbittorrent-5.3.1" {
 		t.Fatalf("profile changed without csrf: %s", got)
 	}
-	w := e.do("POST", "/profiles/transmission-4.1.4/use", "", nil, true)
+	w := e.do("POST", "/profiles/transmission-4.1.5/use", "", nil, true)
 	if w.Code != 200 {
 		t.Fatalf("status %d: %s", w.Code, w.Body.String())
 	}
-	if got := e.eng.Snapshot().Config.Profile; got != "transmission-4.1.4" {
+	if got := e.eng.Snapshot().Config.Profile; got != "transmission-4.1.5" {
 		t.Errorf("engine profile = %s", got)
 	}
 	saved, err := config.Load(e.cfgPath)
-	if err != nil || saved.Profile != "transmission-4.1.4" {
+	if err != nil || saved.Profile != "transmission-4.1.5" {
 		t.Errorf("saved config: %v, %v", saved.Profile, err)
 	}
 	if !strings.Contains(w.Body.String(), "actif") {
@@ -181,7 +181,7 @@ func TestProfileUse(t *testing.T) {
 	if w := e.do("POST", "/profiles/inconnu-1.0/use", "", nil, true); w.Code != http.StatusUnprocessableEntity {
 		t.Errorf("unknown profile: %d", w.Code)
 	}
-	if got := e.eng.Snapshot().Config.Profile; got != "transmission-4.1.4" {
+	if got := e.eng.Snapshot().Config.Profile; got != "transmission-4.1.5" {
 		t.Errorf("unknown profile applied: %s", got)
 	}
 }

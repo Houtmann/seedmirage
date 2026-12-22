@@ -74,7 +74,7 @@ func TestLatestEmbedded(t *testing.T) {
 		t.Errorf("LatestEmbedded(qbittorrent) = %q, %v", got, err)
 	}
 	got, err = LatestEmbedded("transmission")
-	if err != nil || got != "transmission-4.1.4" {
+	if err != nil || got != "transmission-4.1.5" {
 		t.Errorf("LatestEmbedded(transmission) = %q, %v", got, err)
 	}
 	if _, err := LatestEmbedded("unknown"); err == nil {
@@ -201,7 +201,7 @@ func TestTransmission300(t *testing.T) {
 }
 
 func TestRTorrent(t *testing.T) {
-	p := load(t, "rtorrent-0.16.29")
+	p := load(t, "rtorrent-0.16.31")
 	e, _ := newEmu(t, p, 51)
 	keyRe := regexp.MustCompile(`&key=[0-7][0-9a-f]{7}&`)
 	var sawHigh bool
@@ -214,7 +214,7 @@ func TestRTorrent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !bytes.HasPrefix(a.PeerID, []byte("-lt101D-")) || len(a.PeerID) != PeerIDLen {
+		if !bytes.HasPrefix(a.PeerID, []byte("-lt101F-")) || len(a.PeerID) != PeerIDLen {
 			t.Fatalf("peer_id %q", a.PeerID)
 		}
 		for _, c := range a.PeerID[8:] {

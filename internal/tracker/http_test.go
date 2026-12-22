@@ -62,7 +62,7 @@ func goldenAnnounce(t *testing.T, name string) emulation.Announce {
 func TestAnnounceBytesMatchGolden(t *testing.T) {
 	for _, name := range []string{
 		"qbittorrent-5.3.1-started", "qbittorrent-5.3.1-regular", "qbittorrent-5.3.1-stopped",
-		"transmission-4.1.4-started", "transmission-4.1.4-started-ip",
+		"transmission-4.1.5-started", "transmission-4.1.5-started-ip",
 	} {
 		t.Run(name, func(t *testing.T) {
 			tr := trackertest.NewHTTP(t)

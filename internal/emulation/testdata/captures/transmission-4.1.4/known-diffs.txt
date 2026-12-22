@@ -1,3 +1,0 @@
-# Accept-Encoding: value of the libcurl of the linuxserver Docker image (Alpine: deflate, gzip, br, zstd);
-# the profile keeps deflate, gzip: the seedmirage HTTP client does not decode br or zstd.
-headers.Accept-Encoding

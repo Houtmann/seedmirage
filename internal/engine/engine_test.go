@@ -356,7 +356,7 @@ func TestProfileChangeRestartsWithNewPeerID(t *testing.T) {
 
 	cfg := baseConfig()
 	cfg.MaxActiveTorrents = 1
-	cfg.Profile = "transmission-4.1.4"
+	cfg.Profile = "transmission-4.1.5"
 	if err := h.eng.ApplyConfig(cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +371,7 @@ func TestProfileChangeRestartsWithNewPeerID(t *testing.T) {
 	if !strings.HasPrefix(newID, "-TR") {
 		t.Errorf("new peer_id %q does not come from the new profile", newID)
 	}
-	if h.eng.Snapshot().Config.Profile != "transmission-4.1.4" {
+	if h.eng.Snapshot().Config.Profile != "transmission-4.1.5" {
 		t.Error("config not applied")
 	}
 	h.wait("config.changed", ofType(events.ConfigChanged))

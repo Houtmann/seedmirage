@@ -1,0 +1,9 @@
+# Capture made with Transmission 4.1.4 (image lscr.io/linuxserver/transmission:4.1.4); the embedded profile is the 4.1.5 one.
+# The source diff 4.1.4...4.1.5 shows no announce change, so the version numbers are expected to differ: User-Agent
+# Transmission/<version> and the peer_id prefix -TR<version>-.
+headers.User-Agent
+query.peer_id
+udp.peer_id
+# Accept-Encoding: value of the libcurl of the linuxserver Docker image (Alpine: deflate, gzip, br, zstd);
+# the profile keeps deflate, gzip: the seedmirage HTTP client does not decode br or zstd.
+headers.Accept-Encoding

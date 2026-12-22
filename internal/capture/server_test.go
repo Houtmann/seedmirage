@@ -144,7 +144,7 @@ func TestRunRecordsRawRequests(t *testing.T) {
 	binary.BigEndian.PutUint32(ann[8:], trackertest.UDPActionAnnounce)
 	binary.BigEndian.PutUint32(ann[12:], 0x01020304)
 	copy(ann[16:36], "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f\x10\x11\x12\xff")
-	copy(ann[36:56], "-TR4140-abcdefghijkl")
+	copy(ann[36:56], "-TR4150-abcdefghijkl")
 	binary.BigEndian.PutUint32(ann[80:], 2)
 	binary.BigEndian.PutUint32(ann[88:], 0xCAFEBABE)
 	binary.BigEndian.PutUint16(ann[96:], 6881)
@@ -198,7 +198,7 @@ func TestRunRecordsRawRequests(t *testing.T) {
 		t.Errorf("decoded info_hash = %x", b)
 	}
 	a, ok := recs[2].UDPAnnounce()
-	if !ok || string(a.PeerID[:]) != "-TR4140-abcdefghijkl" || a.Key != 0xCAFEBABE || a.Event != 2 || a.Port != 6881 || a.InfoHash[19] != 0xFF {
+	if !ok || string(a.PeerID[:]) != "-TR4150-abcdefghijkl" || a.Key != 0xCAFEBABE || a.Event != 2 || a.Port != 6881 || a.InfoHash[19] != 0xFF {
 		t.Errorf("UDP announce = %+v ok=%v", a, ok)
 	}
 
@@ -233,7 +233,7 @@ func TestAnalyzeWritesProfileAndReport(t *testing.T) {
 	dir := t.TempDir()
 	ts := fixtureTorrents(t)
 	man := manifestOf(ts)
-	prof := loadProfile(t, "transmission-4.1.4")
+	prof := loadProfile(t, "transmission-4.1.5")
 	s := newSynth(t, prof, netip.Addr{}, man.PrivateFunc())
 	s.httpScenario(allIH(t, ts))
 
@@ -255,10 +255,10 @@ func TestAnalyzeWritesProfileAndReport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Analyze : %v", err)
 	}
-	if res.Profile == nil || res.Profile.Name != "transmission-4.1.4" {
+	if res.Profile == nil || res.Profile.Name != "transmission-4.1.5" {
 		t.Fatalf("profil = %+v", res.Profile)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "transmission-4.1.4.json")) //nolint:gosec // temporary test folder
+	data, err := os.ReadFile(filepath.Join(dir, "transmission-4.1.5.json")) //nolint:gosec // temporary test folder
 	if err != nil {
 		t.Fatal(err)
 	}

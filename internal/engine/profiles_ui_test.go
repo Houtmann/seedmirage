@@ -151,7 +151,7 @@ func TestProfileChoicesNewest(t *testing.T) {
 			newest[c.Family] = c.Version
 		}
 	}
-	if newest["qbittorrent"] != "5.3.1" || newest["transmission"] != "4.1.4" {
+	if newest["qbittorrent"] != "5.3.1" || newest["transmission"] != "4.1.5" {
 		t.Errorf("newest = %v", newest)
 	}
 }

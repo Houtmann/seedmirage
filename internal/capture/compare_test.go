@@ -52,7 +52,7 @@ func find(c *Comparison, transport, field string) *Difference {
 }
 
 func TestCompareIdentical(t *testing.T) {
-	for _, name := range []string{"qbittorrent-5.3.1", "transmission-4.1.4", "deluge-2.2.0", "rtorrent-0.16.29"} {
+	for _, name := range []string{"qbittorrent-5.3.1", "transmission-4.1.5", "deluge-2.2.0", "rtorrent-0.16.31"} {
 		t.Run(name, func(t *testing.T) {
 			prof, recs, man := compareFixture(t, name)
 			c, err := Compare(prof, recs, man, DiffOptions{})

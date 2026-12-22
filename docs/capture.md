@@ -61,9 +61,9 @@ docker compose -f deploy/capture/docker-compose.yml --profile qbittorrent up -d
 interfaces. Any non-loopback address prints a **warning**: any machine that can reach it can send announces (the raw requests
 are recorded in the output folder). Stop the capture afterwards.
 
-The tags in the compose file were checked on 2026-11-19 (see "Verification by capture" in [`profiles.md`](profiles.md)):
-qBittorrent 5.3.1, Transmission 4.1.4 (and 3.00: `TRANSMISSION_TAG=version-3.00-r8`), Deluge 2.2.0, rTorrent 0.16.25
-(community image `crazymax/rtorrent-rutorrent`, no 0.16.29 published). Check the version that is actually running (container log,
+The tags in the compose file were checked on 2026-11-19, the Transmission one again on 2026-12-22 (see "Verification by capture" in [`profiles.md`](profiles.md)):
+qBittorrent 5.3.1, Transmission 4.1.5 (and 3.00: `TRANSMISSION_TAG=version-3.00-r8`), Deluge 2.2.0, rTorrent 0.16.25
+(community image `crazymax/rtorrent-rutorrent`, no 0.16.31 published). Check the version that is actually running (container log,
 web interface) and that the resulting profile carries that version. On Docker Desktop/OrbStack for macOS,
 `--listen 127.0.0.1:6969 --announce-host host.docker.internal:6969` is enough (TCP and UDP): there is no need to expose the tracker.
 
@@ -95,9 +95,9 @@ For each client, `scripts/capture/verify.sh` starts a capture tracker (loopback,
 state, drives it with `scripts/capture/<client>.sh`, stops the tracker, then runs `seedmirage capture --compare <profile>`.
 Everything lands in `capture/verify/<client>/` (raw capture, report, tracker log; the folder is recreated at each run).
 
-Variables: `<CLIENT>_VERSION` is the version of the embedded profile to verify (defaults: qbittorrent 5.3.1, transmission 4.1.4,
-deluge 2.2.0, rtorrent 0.16.29) and also gives the Docker tag; `<CLIENT>_PROFILE` overrides the profile (name or file);
-`QBITTORRENT_TAG`, `TRANSMISSION_TAG`, `DELUGE_TAG`, `RTORRENT_TAG` force an image tag (there is no rTorrent 0.16.29 image: the default
+Variables: `<CLIENT>_VERSION` is the version of the embedded profile to verify (defaults: qbittorrent 5.3.1, transmission 4.1.5,
+deluge 2.2.0, rtorrent 0.16.31) and also gives the Docker tag; `<CLIENT>_PROFILE` overrides the profile (name or file);
+`QBITTORRENT_TAG`, `TRANSMISSION_TAG`, `DELUGE_TAG`, `RTORRENT_TAG` force an image tag (there is no rTorrent 0.16.31 image: the default
 tag is 0.16.25, so its user agent and peer_id prefix are expected to differ).
 
 ### `seedmirage capture --compare`

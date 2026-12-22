@@ -19,7 +19,7 @@ func withLines(r Record, mutate func([]string) []string) Record {
 }
 
 func TestDiff(t *testing.T) {
-	for _, name := range []string{"qbittorrent-5.3.1", "transmission-4.1.4", "deluge-2.2.0", "rtorrent-0.16.29", "transmission-3.00"} {
+	for _, name := range []string{"qbittorrent-5.3.1", "transmission-4.1.5", "deluge-2.2.0", "rtorrent-0.16.31", "transmission-3.00"} {
 		t.Run(name, func(t *testing.T) {
 			prof := loadProfile(t, name)
 			ts := fixtureTorrents(t)[:3]
@@ -102,7 +102,7 @@ func TestDiffDetectsDifferences(t *testing.T) {
 			return l
 		}, "headers.host"},
 		{"peer_id of another client", func(l []string) []string {
-			l[0] = strings.Replace(l[0], "peer_id=-qB5310-", "peer_id=-TR4140-", 1)
+			l[0] = strings.Replace(l[0], "peer_id=-qB5310-", "peer_id=-TR4150-", 1)
 			return l
 		}, "query.peer_id"},
 		{"version HTTP", func(l []string) []string {
@@ -130,7 +130,7 @@ func TestDiffDetectsDifferences(t *testing.T) {
 }
 
 func TestDiffUDP(t *testing.T) {
-	for _, name := range []string{"qbittorrent-5.3.1", "transmission-4.1.4", "deluge-2.2.0", "rtorrent-0.16.29"} {
+	for _, name := range []string{"qbittorrent-5.3.1", "transmission-4.1.5", "deluge-2.2.0", "rtorrent-0.16.31"} {
 		t.Run(name, func(t *testing.T) {
 			prof := loadProfile(t, name)
 			ihs := allIH(t, fixtureTorrents(t)[:2])

@@ -64,11 +64,11 @@ func TestLintRules(t *testing.T) {
 		{"no user-agent", "qbittorrent-5.3.1", func(p *Profile) { dropHeader(p, "User-Agent") }, LevelWarn, CodeNoUserAgent},
 		{"ua version", "qbittorrent-5.3.1", func(p *Profile) { setHeader(p, "User-Agent", "qBittorrent/4.6.7") }, LevelError, CodeUAVersion},
 		{"qb prefix", "qbittorrent-5.3.1", func(p *Profile) { p.PeerID.Prefix = "-qB4670-" }, LevelError, CodePeerIDPrefix},
-		{"transmission prefix", "transmission-3.00", func(p *Profile) { p.PeerID.Prefix = "-TR4140-" }, LevelError, CodePeerIDPrefix},
+		{"transmission prefix", "transmission-3.00", func(p *Profile) { p.PeerID.Prefix = "-TR4150-" }, LevelError, CodePeerIDPrefix},
 		{"deluge prefix", "deluge-2.2.0", func(p *Profile) { p.PeerID.Prefix = "-DE210s-" }, LevelError, CodePeerIDPrefix},
 		{"numwant", "qbittorrent-5.3.1", func(p *Profile) { p.Numwant["started"] = 50 }, LevelWarn, CodeNumwant},
 		{"accept-encoding other", "qbittorrent-5.3.1", func(p *Profile) { setHeader(p, "Accept-Encoding", "gzip, deflate") }, LevelWarn, CodeAcceptEncoding},
-		{"accept-encoding absent", "transmission-4.1.4", func(p *Profile) { dropHeader(p, "Accept-Encoding") }, LevelWarn, CodeAcceptEncoding},
+		{"accept-encoding absent", "transmission-4.1.5", func(p *Profile) { dropHeader(p, "Accept-Encoding") }, LevelWarn, CodeAcceptEncoding},
 		{"accept-decode", "qbittorrent-5.3.1", func(p *Profile) { setHeader(p, "Accept-Encoding", "gzip, br;q=0.5") }, LevelWarn, CodeAcceptDecode},
 		{"outdated", "qbittorrent-5.3.1", func(p *Profile) { p.Version, p.Name = "1.0.0", "qbittorrent-1.0.0" }, LevelWarn, CodeOutdated},
 	}
@@ -106,7 +106,7 @@ func TestLintSpecificRulesReplaceInvalid(t *testing.T) {
 
 func TestLintVersionPrefixSkipped(t *testing.T) {
 	// Transmission 4.10.0: component > 9 (base 62), the rule is skipped.
-	p := freshProfile(t, "transmission-4.1.4")
+	p := freshProfile(t, "transmission-4.1.5")
 	p.Version, p.Name = "4.10.0", "transmission-4.10.0"
 	setHeader(p, "User-Agent", "Transmission/4.10.0")
 	p.PeerID.Prefix = "-TR4A00-"

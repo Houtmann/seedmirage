@@ -147,8 +147,8 @@ func checkReplay(t *testing.T, res *Result, recs []Record, priv func([20]byte) b
 }
 
 func TestInferTransmission(t *testing.T) {
-	res, _, recs, priv := inferFrom(t, "transmission-4.1.4", netip.Addr{}, true)
-	want := loadProfile(t, "transmission-4.1.4")
+	res, _, recs, priv := inferFrom(t, "transmission-4.1.5", netip.Addr{}, true)
+	want := loadProfile(t, "transmission-4.1.5")
 	want.Query = slices.DeleteFunc(slices.Clone(want.Query), func(p emulation.Param) bool {
 		return p.Name == "trackerid" || p.Name == "ipv4" || p.Name == "ipv6" || p.Name == "ip"
 	})
@@ -231,7 +231,7 @@ func TestInferScopeWithoutIsolatedResume(t *testing.T) {
 func TestInferUDP(t *testing.T) {
 	ts := fixtureTorrents(t)[:10]
 	ihs := allIH(t, ts)
-	s := newSynth(t, loadProfile(t, "transmission-4.1.4"), netip.Addr{}, nil)
+	s := newSynth(t, loadProfile(t, "transmission-4.1.5"), netip.Addr{}, nil)
 	s.udpScenario(ihs)
 	res, err := Infer(s.recs, Options{})
 	if err != nil {
@@ -243,7 +243,7 @@ func TestInferUDP(t *testing.T) {
 	if res.Profile != nil {
 		t.Error("no profile without an HTTP request")
 	}
-	if string(res.PeerID.Prefix) != "-TR4140-" || res.PeerID.Checksum != emulation.ChecksumMod36 || res.PeerID.Scope != emulation.ScopeTorrent {
+	if string(res.PeerID.Prefix) != "-TR4150-" || res.PeerID.Checksum != emulation.ChecksumMod36 || res.PeerID.Scope != emulation.ScopeTorrent {
 		t.Errorf("peer_id = %+v", res.PeerID)
 	}
 	if !strings.HasPrefix(res.PeerID.Pattern, "[0-9a-z]{11}") {
